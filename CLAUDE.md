@@ -8,3 +8,4 @@
 - No inventes datos de la tienda. Lo que falta va en "Decisiones pendientes". La garantía sigue pendiente.
 - Mientras el repositorio sea público, no subas el nombre del cliente, claves ni datos de compradores.
 - Antes de entregar: `npm test`, `npx tsc --noEmit` y `npm run build`.
+- Las cuentas y costos son del dueño de la tienda y se conectan al final (`ACCESOS.md`). No uses claves ni cuentas de otros proyectos; hasta entonces, todo simulado.

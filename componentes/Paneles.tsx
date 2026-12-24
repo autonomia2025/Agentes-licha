@@ -6,7 +6,7 @@ import type { Autonomia, Tono } from "../lib/tipos.ts";
 import { useEstado } from "./estado.tsx";
 import { Cara, Dibujo, Interruptor, Segmento } from "./piezas.tsx";
 
-export function Ventas() {
+export function Carritos() {
   const { config, ir } = useEstado();
   const filas = OPORTUNIDADES.map((o) => {
     const p = producto(o.productoId);
@@ -15,10 +15,7 @@ export function Ventas() {
   const escribe = filas.filter((f) => f.d.resultado === "permitir").length;
   return (
     <>
-      <header className="cabeza"><div>
-        <h1>{filas.length} carritos abiertos, {escribe === 1 ? "1 mensaje" : `${escribe} mensajes`}</h1>
-        <p>El agente entiende por qué no compraron y escribe solo cuando ayuda. No molestar también es vender.</p>
-      </div></header>
+      <p style={{ padding: "0 6px" }}>{filas.length} carritos abiertos, {escribe === 1 ? "1 mensaje" : `${escribe} mensajes`}. El agente escribe solo cuando ayuda.</p>
       <section className="vidrio panel">
         <ul className="lista">
           {filas.map((f) => (

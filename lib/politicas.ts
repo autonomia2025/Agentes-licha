@@ -17,6 +17,7 @@ const HABILIDAD: Partial<Record<Accion, Habilidad>> = {
   crear_devolucion: "devoluciones",
   reembolsar: "devoluciones",
   mensaje_comercial: "recuperar",
+  mensaje_servicio: "avisos",
 };
 
 const SOLO_LECTURA: Accion[] = ["buscar_producto", "consultar_stock", "consultar_pedido"];
@@ -105,6 +106,9 @@ function evaluar(accion: Accion, x: Contexto, c: Config): Decision {
       if ((x.mensajesEstaSemana ?? 0) >= c.maxMensajesSemana) return no("Llegó al máximo de mensajes por semana.");
       if (x.hora !== undefined && (x.hora < 9 || x.hora >= 21)) return no("Fuera de horario: se reprograma para mañana.");
       return si("Con permiso, en horario y sin problemas abiertos.");
+
+    case "mensaje_servicio":
+      return si("Es información sobre su propio pedido.");
 
     case "derivar_humano":
       return si("Pasar a una persona siempre está permitido.");

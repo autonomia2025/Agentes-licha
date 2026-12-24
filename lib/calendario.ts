@@ -1,0 +1,46 @@
+// Horas y días hábiles en Chile.
+const ZONA = "America/Santiago";
+const HORA = 3_600_000;
+const partes = new Intl.DateTimeFormat("en-CA", { timeZone: ZONA, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", weekday: "short" });
+
+// Feriados de fecha fija. Los que se mueven cada año se agregan completos (AAAA-MM-DD).
+const FIJOS = new Set(["01-01", "05-01", "05-21", "07-16", "08-15", "09-18", "09-19", "11-01", "12-08", "12-25"]);
+export const FERIADOS_MOVILES = new Set(["2027-03-26"]);
+
+export function enChile(t: number) {
+  const p = Object.fromEntries(partes.formatToParts(t).map((x) => [x.type, x.value]));
+  return { fecha: `${p.year}-${p.month}-${p.day}`, hora: Number(p.hour), minuto: Number(p.minute), dia: p.weekday };
+}
+
+export function esHabil(t: number): boolean {
+  const { fecha, dia } = enChile(t);
+  return dia !== "Sat" && dia !== "Sun" && !FIJOS.has(fecha.slice(5)) && !FERIADOS_MOVILES.has(fecha);
+}
+
+/** Avanza n días hábiles, conservando la hora de Chile aunque cambie el horario de verano. */
+export function sumarHabiles(desde: number, n: number): number {
+  const inicio = enChile(desde);
+  let t = desde;
+  while (n > 0) { t += 24 * HORA; if (esHabil(t)) n--; }
+  return t + (((inicio.hora - enChile(t).hora + 36) % 24) - 12) * HORA;
+}
+
+/** Días hábiles transcurridos, sin contar el día de inicio. */
+export function diasHabiles(desde: number, hasta: number): number {
+  let n = 0;
+  const fin = enChile(hasta).fecha;
+  for (let t = desde; enChile(t).fecha < fin;) { t += 24 * HORA; if (esHabil(t) && enChile(t).fecha <= fin) n++; }
+  return n;
+}
+
+export const ABRE = 9;
+export const CIERRA = 21;
+/** Si cae de noche, lo mueve a las 9:00 siguientes. */
+export function enHorario(t: number): number {
+  let { hora, minuto } = enChile(t);
+  if (hora >= ABRE && hora < CIERRA) return t;
+  t -= t % 60_000;
+  t += (((ABRE - hora + 24) % 24) * 60 - minuto) * 60_000;
+  ({ hora, minuto } = enChile(t));
+  return t + (ABRE - hora) * HORA;
+}

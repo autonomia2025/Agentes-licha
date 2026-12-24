@@ -4,7 +4,7 @@ Agente de ventas y atención para **una** tienda online: un panel privado para e
 
 **Estado:** prototipo navegable. La tienda, los clientes y las cifras son ficticios. Todavía no hay conexión con Shopify, WhatsApp ni un modelo de lenguaje: el chat responde con reglas simples.
 
-El camino completo está en [PLAN.md](PLAN.md).
+El camino completo está en [PLAN.md](PLAN.md) y las cuentas necesarias en [ACCESOS.md](ACCESOS.md).
 
 ## Usarlo
 
@@ -32,6 +32,8 @@ El modelo de lenguaje propondrá; las reglas deciden.
 | Archivo | Qué hace |
 | --- | --- |
 | `lib/politicas.ts` | Decide si una acción se permite, se consulta o se rechaza |
+| `lib/seguimientos.ts` | Las 11 acciones: a quién escribir, cuándo y cuándo parar |
+| `lib/conexiones.ts` | Puertas a los servicios externos, hoy simuladas |
 | `lib/impacto.ts` | Reparte los grupos y calcula la mejora real |
 | `lib/conversacion.ts` | Chat de demostración; aquí se conectará el modelo |
 | `lib/datos.ts` | Datos ficticios |

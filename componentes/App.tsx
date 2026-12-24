@@ -1,18 +1,19 @@
 "use client";
-import { Home, Lightbulb, MessageCircle, Package, ShoppingBag, Sparkles, Store, Users } from "lucide-react";
+import { Home, Lightbulb, MessageCircle, Package, Send, Sparkles, Store, Users } from "lucide-react";
 import { TIENDA } from "../lib/datos.ts";
 import { Conversaciones } from "./Conversaciones.tsx";
 import { Proveedor, useEstado, type Vista } from "./estado.tsx";
 import { Inicio } from "./Inicio.tsx";
-import { Agente, Clientes, Mejoras, Pedidos, Ventas } from "./Paneles.tsx";
+import { Acciones } from "./Acciones.tsx";
+import { Agente, Clientes, Mejoras, Pedidos } from "./Paneles.tsx";
 import { Interruptor } from "./piezas.tsx";
 import { Tienda } from "./Tienda.tsx";
 
 const MENU: [Vista, string, typeof Home][] = [
-  ["inicio", "Inicio", Home], ["conversaciones", "Conversaciones", MessageCircle], ["ventas", "Ventas", ShoppingBag],
+  ["inicio", "Inicio", Home], ["conversaciones", "Conversaciones", MessageCircle], ["acciones", "Acciones", Send],
   ["pedidos", "Pedidos", Package], ["clientes", "Clientes", Users], ["mejoras", "Mejoras", Lightbulb], ["agente", "Agente", Sparkles],
 ];
-const PANTALLA = { inicio: Inicio, conversaciones: Conversaciones, ventas: Ventas, pedidos: Pedidos, clientes: Clientes, mejoras: Mejoras, agente: Agente };
+const PANTALLA = { inicio: Inicio, conversaciones: Conversaciones, acciones: Acciones, pedidos: Pedidos, clientes: Clientes, mejoras: Mejoras, agente: Agente };
 
 function Marco() {
   const { vista, ir, pendientes, config, cambiar, avisar } = useEstado();

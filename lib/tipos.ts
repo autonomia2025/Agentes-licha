@@ -31,7 +31,7 @@ export interface Producto {
 export type Accion =
   | "buscar_producto" | "consultar_stock" | "agregar_carrito" | "crear_descuento"
   | "consultar_pedido" | "cambiar_direccion" | "cancelar_pedido"
-  | "crear_devolucion" | "reembolsar" | "mensaje_comercial" | "derivar_humano";
+  | "crear_devolucion" | "reembolsar" | "mensaje_comercial" | "mensaje_servicio" | "derivar_humano";
 
 export type Resultado = "permitir" | "aprobar" | "rechazar";
 

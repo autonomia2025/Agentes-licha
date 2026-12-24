@@ -17,7 +17,7 @@ await mkdir("vista-previa", { recursive: true });
 await writeFile("vista-previa/index.html", `<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Agente de tienda</title>
-<meta name="claude:search" content="Prototipo interactivo en español de un agente de ventas y atención para una tienda online de café ficticia. Incluye un panel con resultados, conversaciones, ventas, pedidos, clientes, mejoras y límites del agente, y una tienda con chat para probarlo como comprador. Estilo de vidrio translúcido sobre luces celestes y naranjas.">
+<meta name="claude:search" content="Prototipo interactivo en español de un agente de ventas y atención para una tienda online de café ficticia. Incluye un panel con resultados, conversaciones, seguimientos con un reloj de prueba, pedidos, clientes, mejoras y límites del agente, y una tienda con chat para probarlo como comprador. Estilo de vidrio translúcido sobre luces celestes y naranjas.">
 <style>${de(".css")}</style></head><body><div id="raiz"></div>
 <script>${de(".js").replaceAll("</script", "<\\/script")}</script></body></html>`);
 console.log("vista-previa/index.html listo");

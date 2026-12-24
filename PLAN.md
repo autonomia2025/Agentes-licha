@@ -9,87 +9,88 @@ Agente de ventas y atención para una tienda Shopify que vende por dropshipping.
 | Pieza | Estado |
 | --- | --- |
 | Panel y chat de demostración | Hecho, con datos ficticios |
-| Reglas: descuentos, permisos, mensajes, reembolsos | Hecho y probado, sin uso real |
+| Reglas: descuentos, permisos, mensajes, reembolsos | Hecho y probado |
+| Motor de seguimientos: 11 acciones, horario, topes y freno | Hecho y probado, con mensajes simulados |
 | Cálculo de ventas extra | Hecho y probado, sin datos reales |
-| Maqueta del recorrido de clientas | Solo visual |
-| Shopify, base de datos, ingreso con clave, IA, mensajes | No existe todavía |
+| Ingreso con clave, base de datos, IA y conexiones | No existe todavía |
 
 ## Principios
 
-1. **Primero mirar, después actuar.** Nada se envía hasta que los datos calcen con Shopify.
+1. **Primero mirar, después actuar.** Nada real se envía hasta que los datos calcen con Shopify.
 2. **La IA propone, las reglas deciden.** Dinero, pedidos y mensajes pasan por `lib/politicas.ts`.
 3. **Una fase termina cuando se cumple su prueba**, no cuando el código está escrito.
 4. **Todo se puede apagar** con un botón, y queda registro de cada acción y su motivo.
 5. **Lo que no está definido no se inventa:** lo responde una persona.
 
-## Fase 0. Accesos y definiciones
+## Cómo se ordena
 
-- Poner el repositorio en privado.
-- El dueño crea la app desde su propia cuenta de Shopify y autoriza permisos de lectura.
-- Confirmar plan de Shopify, proveedor, pedidos al mes y apps que ya envían mensajes.
-- Crear cuentas propias del proyecto: base de datos, hosting e IA.
+Primero se construye todo con servicios simulados. Las cuentas y claves del dueño se conectan al final (ver [ACCESOS.md](ACCESOS.md)). Cada servicio entra por una "puerta" (`lib/conexiones.ts`), así que conectar el real no obliga a rehacer el resto.
 
-**Termina cuando:** hay acceso de lectura y las claves están guardadas fuera del código.
+# Parte A. Construir, sin claves
 
-## Fase 1. Base y conexión, solo lectura
+## Fase 1. Acciones y seguimientos
 
-- Ingreso seguro al panel.
-- Base de datos para clientes, carritos, pedidos y eventos.
-- Importar pedidos y checkouts, y recibir los cambios nuevos.
-- Repaso periódico, por si se pierde algún aviso de Shopify.
+- Pago fallido, checkout y carrito abandonado, recompra, reposición de stock, reseña y clientas que no vuelven.
+- Pedido confirmado, en viaje, entrega fallida y primeros días de uso.
+- Enviar ahora, aprobar, tomar el caso y pausar.
 
-**Termina cuando:** 20 pedidos y 10 checkouts elegidos al azar son idénticos en el panel y en Shopify.
+**Termina cuando:** las pruebas demuestran que nunca escribe de noche, repetido, sin permiso ni a quien reclamó. **Hecho.**
 
-## Fase 2. Recorrido real de cada clienta
+## Fase 2. Base de datos e ingreso
 
-- Clasificar a cada persona: carrito, checkout, pago fallido, preparando, viaje, aduana, reparto, entregado.
-- Leer el seguimiento del transportista.
-- Contar días hábiles chilenos y alertar al dueño: sin despacho, sin movimiento o cerca del plazo.
+- Tablas de clientas, carritos, pedidos, mensajes y registro de acciones.
+- Ingreso con clave y permisos por persona.
+- Los seguimientos se guardan y siguen solos con una tarea programada.
 
-**Termina cuando:** pasa una semana completa sin etapas equivocadas en la revisión diaria.
+**Termina cuando:** todo funciona en una base local y nadie entra sin permiso.
 
-## Fase 3. Avisos de envío
+## Fase 3. Shopify simulado
 
-- Primero por correo, después por WhatsApp.
-- El dueño aprueba cada mensaje al inicio; luego salen solos los tipos ya aprobados.
-- Protección contra mensajes duplicados.
+- Una tienda de mentira que envía los mismos eventos: carritos, checkouts, pagos, pedidos y despachos.
+- Clasificar a cada clienta en su etapa y alertar al dueño por atrasos.
 
-**Termina cuando:** dos semanas sin mensajes repetidos ni equivocados.
+**Termina cuando:** 100 recorridos simulados, con eventos repetidos y desordenados, terminan en la etapa correcta.
 
 ## Fase 4. Agente que conversa
 
-- Conectar el modelo de IA con catálogo, políticas y pedidos.
-- Verificar la identidad antes de mostrar un pedido.
-- Batería de conversaciones de prueba: preguntas comunes, reclamos e intentos de engaño.
-- Paso a una persona con resumen.
+- Catálogo, políticas, verificación de identidad y paso a una persona.
+- Batería de conversaciones: preguntas comunes, reclamos e intentos de engaño.
 
-**Termina cuando:** no inventa ni rompe reglas en ninguna conversación de prueba, y el dueño aprueba el tono.
-**Necesita:** garantía y plazos definidos.
+**Termina cuando:** la batería pasa completa con respuestas simuladas. Se repite con la IA real en la fase 6.
 
-## Fase 5. Ventas
+## Fase 5. Panel final
 
-- Pagos fallidos, checkouts abandonados y recompra, en ese orden.
-- Apagar antes cualquier otra app que escriba por carritos abandonados.
-- Solo a quien dio permiso, con límite semanal y nunca con un reclamo abierto.
-- Grupo de comparación para saber cuánto vende de verdad.
+- El panel con los productos, colores y textos de la tienda.
+- Revisión en celular y con el dueño.
 
-**Termina cuando:** hay un resultado medido, sea bueno o malo. Con pocos pedidos puede tardar meses.
+**Termina cuando:** el dueño lo usa sin ayuda y aprueba textos y tono.
 
-## Fase 6. Más autonomía
+# Parte B. Conectar y encender
 
-- Cancelaciones y cambios de dirección antes del despacho.
-- Reembolsos, siempre con aprobación al inicio.
-- Mejoras sugeridas para la tienda a partir de las dudas repetidas.
+## Fase 6. Cuentas del dueño
 
-**Termina cuando:** el dueño decide, acción por acción, qué puede hacer solo.
+- Conectar una por una: base de datos, hosting, Shopify, correo, IA y WhatsApp.
+- Comparar los datos con Shopify, sin enviar nada.
+
+**Termina cuando:** 20 pedidos y 10 checkouts al azar son idénticos en ambos lados, y la batería de conversaciones pasa con la IA real.
+
+## Fase 7. Encendido gradual
+
+1. Solo mirar, una semana.
+2. Avisos de envío, con aprobación del dueño.
+3. Agente que conversa.
+4. Recuperación de ventas, después de apagar otras apps que escriban por carritos abandonados.
+5. Más autonomía, acción por acción.
+
+**Se avanza al siguiente paso cuando:** pasan dos semanas sin mensajes repetidos ni equivocados.
 
 ## Decisiones pendientes
 
-| Decisión | Bloquea | Mientras tanto |
+| Decisión | Se necesita en | Mientras tanto |
 | --- | --- | --- |
-| Garantía que se cumple | Fase 4 | El agente no la confirma ni la niega: pasa a una persona |
-| Plazo de entrega que se comunica | Fase 3 | Se usa el de la política de envío |
-| Días de retracto | Fase 4 | Pasa a una persona |
-| Plan de Shopify y permisos | Fase 1 | Se avanza con datos de prueba |
-| Proveedor y forma de seguimiento | Fase 2 | Se usa el número de seguimiento de Shopify |
-| Número de WhatsApp | Segunda parte de la fase 3 | Solo correo |
+| Garantía que se cumple | Fase 6 | El agente no la confirma ni la niega: pasa a una persona |
+| Plazo de entrega que se comunica | Fase 5 | Se usa el de la política de envío |
+| Días de retracto | Fase 6 | Pasa a una persona |
+| Plan de Shopify | Fase 6 | Eventos simulados |
+| Proveedor y forma de seguimiento | Fase 6 | Eventos simulados |
+| Pedidos al mes | Fase 7 | Sin eso no se sabe cuánto tarda medir las ventas extra |

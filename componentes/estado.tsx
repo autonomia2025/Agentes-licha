@@ -1,9 +1,11 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ACTIVIDAD, CHATS, CONFIG_INICIAL, MEJORAS, PENDIENTES, type Chat, type Mejora, type Pendiente } from "../lib/datos.ts";
+import { mensajeriaSimulada, type Envio } from "../lib/conexiones.ts";
+import { CASOS, enviarAhora, procesar, RELOJ_INICIAL, type Caso, type FlujoId } from "../lib/seguimientos.ts";
 import type { Config } from "../lib/tipos.ts";
 
-export const VISTAS = ["inicio", "conversaciones", "ventas", "pedidos", "clientes", "mejoras", "agente", "tienda"] as const;
+export const VISTAS = ["inicio", "conversaciones", "acciones", "pedidos", "clientes", "mejoras", "agente", "tienda"] as const;
 export type Vista = (typeof VISTAS)[number];
 type Suceso = (typeof ACTIVIDAD)[number];
 
@@ -15,6 +17,9 @@ interface Estado {
   actividad: Suceso[]; registrar: (texto: string, tipo: Suceso["tipo"]) => void;
   mejoras: (Mejora & { aplicada?: boolean })[]; aplicarMejora: (id: string, si: boolean) => void;
   preguntarDuda: (texto: string) => void;
+  casos: Caso[]; reloj: number; envios: Envio[]; apagados: FlujoId[];
+  avanzar: (horas: number) => void; editarCaso: (id: string, c: Partial<Caso>) => void;
+  enviarCaso: (id: string) => void; alternarFlujo: (id: FlujoId) => void; reiniciar: () => void;
   avisar: (texto: string, deshacer?: () => void) => void;
 }
 const Ctx = createContext<Estado | null>(null);
@@ -29,6 +34,8 @@ export function Proveedor({ children }: { children: ReactNode }) {
   const [chats, setChats] = useState(CHATS);
   const [actividad, setActividad] = useState(ACTIVIDAD);
   const [mejoras, setMejoras] = useState<Estado["mejoras"]>(MEJORAS);
+  const [seg, setSeg] = useState({ casos: CASOS, reloj: RELOJ_INICIAL, envios: [] as Envio[] });
+  const [apagados, setApagados] = useState<FlujoId[]>([]);
   const [aviso, setAviso] = useState<{ texto: string; deshacer?: () => void; n: number } | null>(null);
 
   useEffect(() => {
@@ -63,7 +70,26 @@ export function Proveedor({ children }: { children: ReactNode }) {
       id: `d${Date.now()}`, titulo: "No sé qué responder", quien: "1 comprador preguntó", detalle: texto,
       sugerencia: "Lo que respondas lo usaré desde ahora.", aceptar: "Sí", rechazar: "No", hecho: "Respuesta aprendida",
     }, ...l]),
-  }), [vista, ir, config, pendientes, chats, actividad, mejoras, avisar, registrar]);
+    ...seg, apagados,
+    avanzar: (horas) => {
+      const m = mensajeriaSimulada(seg.envios);
+      let casos = seg.casos;
+      const fin = seg.reloj + horas * 3_600_000;
+      for (let t = seg.reloj; t <= fin; t += 900_000) casos = procesar(casos, t, config, m, apagados);
+      const nuevos = m.enviados.length - seg.envios.length;
+      setSeg({ casos, reloj: fin, envios: m.enviados });
+      avisar(nuevos === 0 ? "No había nada que enviar" : nuevos === 1 ? "Se envió 1 mensaje de prueba" : `Se enviaron ${nuevos} mensajes de prueba`);
+    },
+    editarCaso: (id, c) => setSeg((s) => ({ ...s, casos: s.casos.map((x) => (x.id === id ? { ...x, ...c } : x)) })),
+    enviarCaso: (id) => {
+      const m = mensajeriaSimulada(seg.envios);
+      const r = enviarAhora(seg.casos.find((c) => c.id === id)!, seg.casos, seg.reloj, config, m, apagados);
+      setSeg({ ...seg, casos: seg.casos.map((c) => (c.id === id ? r.caso : c)), envios: m.enviados });
+      avisar(r.motivo ?? `Mensaje de prueba enviado a ${r.caso.persona}`);
+    },
+    alternarFlujo: (id) => setApagados((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id])),
+    reiniciar: () => setSeg({ casos: CASOS, reloj: RELOJ_INICIAL, envios: [] }),
+  }), [vista, ir, config, pendientes, chats, actividad, mejoras, avisar, registrar, seg, apagados]);
 
   return (
     <Ctx.Provider value={valor}>
