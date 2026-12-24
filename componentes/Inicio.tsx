@@ -4,7 +4,8 @@ import { BellRing, Hand, ShieldCheck, ShoppingBag } from "lucide-react";
 import { EXPERIMENTO, numero, pesos } from "../lib/datos.ts";
 import { medirImpacto } from "../lib/impacto.ts";
 import { useEstado } from "./estado.tsx";
-import { Atrasos } from "./Recorridos.tsx";
+import { Decision } from "./Decision.tsx";
+import { Atrasos, cuando } from "./Recorridos.tsx";
 
 const A = EXPERIMENTO.agente, B = EXPERIMENTO.control;
 const fin = (d: number[]) => d[d.length - 1];
@@ -59,25 +60,20 @@ function Grafico() {
 }
 
 export function Pendientes() {
-  const { pendientes, resolver } = useEstado();
+  const { esperan, chats, elegirChat, reloj } = useEstado();
+  const cuantos = esperan.solicitudes.length + esperan.chats.length;
   return (
     <section className="vidrio panel">
-      <h2>{pendientes.length ? "Te necesita para esto" : "No te necesita ahora"}</h2>
-      {!pendientes.length && <p className="nota" style={{ marginTop: 8 }}>Todo lo demás lo está resolviendo el agente.</p>}
+      <h2>{cuantos ? "Te necesita para esto" : "No te necesita ahora"}</h2>
+      {!cuantos && <p className="nota" style={{ marginTop: 8 }}>Todo lo demás lo está resolviendo el agente.</p>}
       <ul className="lista" style={{ marginTop: 14 }}>
-        {pendientes.map((p) => (
-          <li key={p.id}>
-            <h3>{p.titulo}</h3>
-            <small>{p.quien}</small>
-            <p style={{ margin: "6px 0" }}>{p.detalle}</p>
-            <p className="nota">{p.sugerencia}</p>
-            <div className="fila envuelve" style={{ marginTop: 12 }}>
-              <button className="boton fuerte" onClick={() => resolver(p, true)}>{p.aceptar}</button>
-              <button className="boton" onClick={() => resolver(p, false)}>{p.rechazar}</button>
-            </div>
-          </li>
+        {esperan.solicitudes.slice(0, 4).map((s) => <li key={s.id}><Decision s={s} nombre={chats.find((c) => c.id === s.conversacionId)?.nombre} /></li>)}
+        {esperan.chats.slice(0, 4).map((c) => (
+          <li key={c.id}><h3>{c.motivo ?? "Espera tu respuesta"}</h3><small>{c.nombre} · {cuando(c.actualizada, reloj)}</small>
+            <div style={{ marginTop: 10 }}><button className="boton" onClick={() => elegirChat(c.id)}>Abrir conversación</button></div></li>
         ))}
       </ul>
+      {cuantos > 8 && <button className="boton" style={{ marginTop: 12 }} onClick={() => elegirChat(esperan.chats[0]?.id ?? esperan.solicitudes[0].conversacionId)}>Ver todo en Conversaciones</button>}
     </section>
   );
 }
@@ -85,7 +81,7 @@ export function Pendientes() {
 const ICONO = { venta: ShoppingBag, aviso: BellRing, cuidado: ShieldCheck, freno: Hand };
 
 export function Inicio() {
-  const { actividad } = useEstado();
+  const { actividad, reloj } = useEstado();
   return (
     <>
       <header className="cabeza">
@@ -120,9 +116,10 @@ export function Inicio() {
       <section className="vidrio panel">
             <h2>Lo último que hizo</h2>
             <ul className="lista" style={{ marginTop: 14 }}>
-              {actividad.slice(0, 6).map((a, i) => {
+              {!actividad.length && <li>Todavía nada.</li>}
+              {actividad.map((a, i) => {
                 const I = ICONO[a.tipo];
-                return <li key={`${a.hora}${i}${a.texto}`} className="fila"><span className={`icono ${a.tipo}`}><I size={18} /></span><span className="crece">{a.texto}</span><small>{a.hora}</small></li>;
+                return <li key={`${a.cuando}${i}${a.texto}`} className="fila"><span className={`icono ${a.tipo}`}><I size={18} /></span><span className="crece">{a.texto}</span><small>{cuando(a.cuando, reloj).replace("hoy ", "")}</small></li>;
               })}
             </ul>
           </section>

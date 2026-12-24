@@ -80,15 +80,18 @@ function evaluar(accion: Accion, x: Contexto, c: Config): Decision {
         ? si("Identidad verificada.")
         : no("Primero hay que verificar la identidad.");
 
+    // El proveedor recibe el pedido a las pocas horas: tocarlo exige avisarle, y cancelarlo devuelve dinero.
     case "cambiar_direccion":
     case "cancelar_pedido":
       if (!x.identidadVerificada) return no("Primero hay que verificar la identidad.");
       if (x.pedidoDespachado) return no("El pedido ya salió de bodega.");
       if (!x.confirmadoPorCliente) return no("Falta la confirmación del comprador.");
-      return si("Pedido elegible y confirmado.");
+      return c.autonomia === "avanzado" ? si("Pedido elegible y confirmado.") : preguntar("Hay que avisarle al proveedor: lo confirma una persona.");
 
     case "crear_devolucion":
       if (!x.identidadVerificada) return no("Primero hay que verificar la identidad.");
+      if (!x.confirmadoPorCliente) return no("Falta la confirmación del comprador.");
+      if (x.dentroDePlazo === undefined) return preguntar("El plazo de devolución no está definido: decide una persona.");
       return x.dentroDePlazo
         ? si("Está dentro del plazo.")
         : preguntar("Está fuera de plazo: decide una persona.");

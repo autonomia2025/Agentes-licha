@@ -46,7 +46,7 @@ svg{display:block;flex:none}
 .panel{padding:clamp(18px,2vw,26px)}
 
 /* Estructura */
-.app{display:grid;grid-template-columns:216px minmax(0,1fr);gap:20px;max-width:1440px;margin:auto;padding:20px;min-height:100%}
+.app{display:grid;grid-template-columns:236px minmax(0,1fr);gap:20px;max-width:1440px;margin:auto;padding:20px;min-height:100%}
 .menu{position:sticky;top:20px;height:calc(100vh - 40px);height:calc(100dvh - 40px);max-height:760px;padding:18px 12px;display:flex;flex-direction:column;gap:4px;align-self:start;z-index:5}
 .marca{display:flex;align-items:center;gap:10px;padding:4px 10px 18px;font-weight:680;font-size:17px;line-height:1.15}
 .marca small{display:block;font-weight:450}
@@ -202,6 +202,11 @@ ol{margin:0;padding:0;list-style:none}
 .portada{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:center;gap:20px;padding:10px 6px}
 .portada h1{font-size:clamp(34px,5vw,60px)}
 .portada p{font-size:18px;color:var(--suave);margin:16px 0 22px;max-width:40ch}
+.entrega{display:flex;gap:8px;align-items:center;justify-content:center;text-align:center}
+.entrega svg{flex:none;color:var(--alerta)}
+.decide{align-self:stretch;margin-top:8px;padding:16px;border-radius:22px;background:light-dark(rgb(255 255 255/.72),rgb(255 255 255/.09));box-shadow:inset 0 0 0 1px var(--linea);animation:sube .3s ease both}
+.resumen{display:grid;gap:8px;margin-top:10px;font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--acento)}
 .escena{width:100%;height:auto}
 .productos{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}
 .producto{padding:16px;display:grid;gap:4px;align-content:start;border-radius:26px}

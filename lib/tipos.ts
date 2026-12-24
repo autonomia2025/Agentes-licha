@@ -27,6 +27,7 @@ export interface Producto {
   color: string;
   excluidoDescuento?: boolean;
   dura?: number; // días que alcanza, si se acaba
+  antes?: { pregunta: string; opciones: { nombre: string; reconoce: string; detalle: string }[] }; // lo que hay que saber antes de venderlo
 }
 
 export type Accion =

@@ -28,10 +28,16 @@ export const HABILIDADES: { id: Habilidad; nombre: string; detalle: string }[] =
   { id: "mejoras", nombre: "Proponer mejoras", detalle: "Convierte las dudas repetidas en arreglos para la tienda." },
 ];
 
+const MOLIENDA: Producto["antes"] = { pregunta: "¿En qué lo preparas? Así te lo mando con la molienda correcta.", opciones: [
+  { nombre: "V60", reconoce: "v60|filtro|goteo", detalle: "molido medio" }, { nombre: "Moka", reconoce: "moka|italiana", detalle: "molido fino" },
+  { nombre: "Prensa francesa", reconoce: "prensa", detalle: "molido grueso" }, { nombre: "Espresso", reconoce: "espresso|expreso", detalle: "molido extrafino" },
+  { nombre: "En grano", reconoce: "grano|molinillo|muelo", detalle: "en grano" },
+] };
+
 export const PRODUCTOS: Producto[] = [
-  { id: "huila", nombre: "Huila", detalle: "Floral y dulce · 250 g", precio: 9990, costo: 5200, stock: 42, dibujo: "bolsa", color: "#e8501f", dura: 24 },
-  { id: "alerce", nombre: "Mezcla Alerce", detalle: "Chocolate y nuez · 250 g", precio: 7990, costo: 4700, stock: 88, dibujo: "bolsa", color: "#1f6f8b", dura: 24 },
-  { id: "guji", nombre: "Etiopía Guji", detalle: "Frutal y cítrico · 250 g", precio: 13990, costo: 9400, stock: 9, dibujo: "bolsa", color: "#d99a1c", dura: 24 },
+  { id: "huila", nombre: "Huila", detalle: "Floral y dulce · 250 g", precio: 9990, costo: 5200, stock: 42, dibujo: "bolsa", color: "#e8501f", dura: 24, antes: MOLIENDA },
+  { id: "alerce", nombre: "Mezcla Alerce", detalle: "Chocolate y nuez · 250 g", precio: 7990, costo: 4700, stock: 88, dibujo: "bolsa", color: "#1f6f8b", dura: 24, antes: MOLIENDA },
+  { id: "guji", nombre: "Etiopía Guji", detalle: "Frutal y cítrico · 250 g", precio: 13990, costo: 9400, stock: 9, dibujo: "bolsa", color: "#d99a1c", dura: 24, antes: MOLIENDA },
   { id: "v60", nombre: "Cafetera V60", detalle: "Filtro, 1 a 4 tazas", precio: 16990, costo: 10200, stock: 15, dibujo: "v60", color: "#cfe3ea" },
   { id: "moka", nombre: "Cafetera moka", detalle: "Intenso, 3 tazas", precio: 24990, costo: 15900, stock: 11, dibujo: "moka", color: "#8fa6b2" },
   { id: "prensa", nombre: "Prensa francesa", detalle: "Con cuerpo, 600 ml", precio: 19990, costo: 12800, stock: 0, dibujo: "prensa", color: "#5a7683" },
@@ -50,79 +56,6 @@ export const EXPERIMENTO = {
   margenPorPedido: 10460,
   costos: 158000,
 };
-
-export interface Pendiente {
-  id: string; titulo: string; quien: string; detalle: string; sugerencia: string;
-  aceptar: string; rechazar: string; hecho: string;
-}
-export const PENDIENTES: Pendiente[] = [
-  { id: "p1", titulo: "Reembolso de $24.990", quien: "Valentina P. · pedido 1048", detalle: "La moka llegó con la válvula rota. Envió foto y no quiere cambio.", sugerencia: "Aprobar: está en plazo y la foto muestra la falla.", aceptar: "Aprobar", rechazar: "Rechazar", hecho: "Reembolso aprobado" },
-  { id: "p2", titulo: "Devolución fuera de plazo", quien: "Rodrigo T. · pedido 991", detalle: "Quiere devolver una V60 sin uso, 4 días después del plazo.", sugerencia: "Ofrecer cambio: ha comprado 6 veces.", aceptar: "Ofrecer cambio", rechazar: "Rechazar", hecho: "Cambio ofrecido" },
-  { id: "p3", titulo: "No sé qué responder", quien: "3 compradores preguntaron", detalle: "¿El molinillo tiene repuestos? No aparece en la tienda.", sugerencia: "Si confirmas que sí, lo usaré desde ahora.", aceptar: "Sí tiene", rechazar: "No tiene", hecho: "Respuesta aprendida" },
-];
-
-export const ACTIVIDAD = [
-  { hora: "11:42", texto: "Avisó a Camila R. que su pedido se atrasó, antes de que preguntara", tipo: "aviso" },
-  { hora: "11:36", texto: "Evitó una devolución: el café molido fino no servía para su prensa", tipo: "cuidado" },
-  { hora: "11:20", texto: "No le escribió a Pablo S.: tiene un reclamo abierto", tipo: "freno" },
-  { hora: "11:04", texto: "Vendió Huila y una V60 a Martín S. sin descuento", tipo: "venta" },
-  { hora: "10:51", texto: "Le recordó a Daniela M. que su café se acaba esta semana", tipo: "venta" },
-] as { hora: string; texto: string; tipo: "aviso" | "cuidado" | "freno" | "venta" }[];
-
-export interface Mensaje { de: "cliente" | "agente" | "tu"; texto: string }
-export interface Chat {
-  id: string; nombre: string; canal: "WhatsApp" | "Web" | "Correo" | "Instagram"; hora: string;
-  estado: "ia" | "atencion" | "resuelta"; tema: string; mensajes: Mensaje[];
-  pasos: string[]; ficha: { compras: number; gastado: number; desde: string; notas: string[] };
-}
-export const CHATS: Chat[] = [
-  {
-    id: "c1", nombre: "Camila R.", canal: "WhatsApp", hora: "11:42", estado: "ia", tema: "Pedido 1082 con atraso",
-    mensajes: [
-      { de: "agente", texto: "Hola, Camila. Tu pedido 1082 se atrasó un día en el despacho: ahora llega el lunes. Quería avisarte yo antes de que lo notaras." },
-      { de: "cliente", texto: "uy, gracias por avisar! el lunes no estoy en la casa :(" },
-      { de: "agente", texto: "Sin problema. ¿Prefieres que lo entreguen el martes, o lo dejamos en un punto de retiro cerca de ti?" },
-      { de: "cliente", texto: "El martes perfecto" },
-      { de: "agente", texto: "Listo, quedó para el martes entre 10:00 y 14:00. Te aviso cuando salga." },
-    ],
-    pasos: ["Vio que el transportista marcó un atraso", "Avisó antes de que ella preguntara", "Reprogramó la entrega para el martes", "Pausó los mensajes de venta hasta que lo reciba"],
-    ficha: { compras: 5, gastado: 86450, desde: "marzo", notas: ["Prepara en V60", "Prefiere cafés florales"] },
-  },
-  {
-    id: "c2", nombre: "Valentina P.", canal: "Correo", hora: "11:30", estado: "atencion", tema: "Moka con falla",
-    mensajes: [
-      { de: "cliente", texto: "La moka me llegó con la válvula rota. Adjunto foto. Quiero que me devuelvan la plata." },
-      { de: "agente", texto: "Lo siento mucho, Valentina. En la foto se ve la falla. Puedo enviarte una nueva hoy mismo, sin costo, o pedir la devolución de tu dinero. ¿Qué prefieres?" },
-      { de: "cliente", texto: "La devolución, por favor" },
-      { de: "agente", texto: "De acuerdo. Ya lo pedí y una persona del equipo lo va a confirmar. Te escribo apenas esté." },
-    ],
-    pasos: ["Verificó el pedido 1048 y su correo", "Revisó la foto: válvula rota", "Ofreció un cambio primero", "Pidió tu aprobación para devolver $24.990"],
-    ficha: { compras: 1, gastado: 24990, desde: "diciembre", notas: ["Primera compra", "Reclamo abierto"] },
-  },
-  {
-    id: "c3", nombre: "Martín S.", canal: "Web", hora: "11:04", estado: "resuelta", tema: "Compró Huila y V60",
-    mensajes: [
-      { de: "cliente", texto: "quiero empezar a tomar café bueno pero no cacho nada jaja" },
-      { de: "agente", texto: "¡Buen comienzo! ¿Te gusta más suave y aromático, o intenso y con cuerpo?" },
-      { de: "cliente", texto: "suave" },
-      { de: "agente", texto: "Entonces una V60 con Huila molido medio. Son $26.980 y con eso ya puedes prepararlo en casa." },
-      { de: "cliente", texto: "dale, lo compro" },
-    ],
-    pasos: ["Entendió que era principiante", "Eligió productos con stock", "Ajustó la molienda a la V60", "Cerró sin ofrecer descuento"],
-    ficha: { compras: 1, gastado: 26980, desde: "diciembre", notas: ["Principiante", "Le gusta suave"] },
-  },
-  {
-    id: "c4", nombre: "Daniela M.", canal: "Instagram", hora: "10:51", estado: "resuelta", tema: "Repuso su café",
-    mensajes: [
-      { de: "agente", texto: "Hola, Daniela. Por lo que sueles tomar, tu Mezcla Alerce debería acabarse esta semana. ¿Te mando lo mismo?" },
-      { de: "cliente", texto: "jajaja justo me queda para mañana. sí!" },
-      { de: "agente", texto: "Te dejé el carrito listo con dos bolsas, molidas para moka. Solo falta pagar." },
-      { de: "cliente", texto: "Muchas gracias!" },
-    ],
-    pasos: ["Calculó que compra cada 24 días", "Escribió con permiso y en horario", "Preparó el carrito con su molienda"],
-    ficha: { compras: 9, gastado: 142300, desde: "enero", notas: ["Prepara en moka", "Compra cada 24 días"] },
-  },
-];
 
 export interface Mejora {
   id: string; titulo: string; veces: number; cita: string; antes: string; despues: string; efecto: string;

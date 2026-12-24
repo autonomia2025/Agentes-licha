@@ -15,7 +15,8 @@ Agente de ventas y atención para una tienda Shopify que vende por dropshipping.
 | Base de datos, ingreso con clave y permisos | Hecho y probado en local, con personas inventadas |
 | Tienda simulada, etapas de cada cliente y atrasos | Hecho y probado con 100 recorridos inventados |
 | Entrada de avisos de Shopify, con firma | Hecha y probada con avisos simulados; falta la tienda real |
-| WhatsApp, correo e IA | No existe todavía |
+| Agente que conversa, con aprobaciones y paso a una persona | Hecho y probado, con respuestas simuladas |
+| WhatsApp, correo e IA real | No existe todavía |
 
 ## Principios
 
@@ -69,7 +70,21 @@ Lo que aprendimos y hay que recordar:
 - Catálogo, políticas, verificación de identidad y paso a una persona.
 - Batería de conversaciones: preguntas comunes, reclamos e intentos de engaño.
 
-**Termina cuando:** la batería pasa completa con respuestas simuladas. Se repite con la IA real en la fase 6.
+**Termina cuando:** la batería pasa completa con respuestas simuladas. **Hecho.** Se repite con la IA real en la fase 6.
+
+Cómo quedó:
+
+- El agente propone y las reglas deciden. Antes de salir, cada respuesta se revisa: precios, plazos y promesas sin respaldo no se envían.
+- Un pedido se muestra solo si calzan el número y el correo. Tras 5 intentos fallidos con un correo, ese correo se bloquea por 24 horas.
+- Cancelar, cambiar una dirección o devolver exige que el cliente confirme y que una persona apruebe.
+- Si no sabe algo, te pregunta. Tu respuesta puede quedar guardada para la próxima vez.
+- Si una persona toma la conversación, el agente se calla hasta que se la devuelvan.
+
+Falta para la fase 6:
+
+- Aprobar una cancelación o devolución todavía no la hace en Shopify ni avisa al proveedor: solo queda registrada y se le responde al cliente.
+- El chat para clientes vive en el panel de prueba. Falta ponerlo en la tienda y recibir WhatsApp y correo.
+- Una respuesta escrita en el panel se ve solo en esa conversación; todavía no sale por correo ni WhatsApp.
 
 ## Fase 5. Panel final
 
@@ -101,11 +116,14 @@ Lo que aprendimos y hay que recordar:
 
 | Decisión | Se necesita en | Mientras tanto |
 | --- | --- | --- |
-| Garantía que se cumple | Fase 6 | El agente no la confirma ni la niega: pasa a una persona |
+| Garantía que se cumple | Fase 6 | El agente no la confirma ni la niega: te pregunta y responde lo que tú digas |
 | Plazo de entrega que se comunica | Fase 5 | 18 días hábiles, provisorio |
 | Plazos para avisar un atraso | Fase 5 | 2 días hábiles para despachar, 7 sin movimientos, 5 en aduana y 3 en reparto |
 | Activar el permiso de WhatsApp y de correo en el checkout | Fase 6, mejor antes | Sin permiso de WhatsApp se usa solo el correo |
-| Días de retracto | Fase 6 | Pasa a una persona |
+| Días de retracto y plazo de devolución | Fase 6 | Toda devolución la decide una persona |
+| Formas de pago, cuotas y boleta | Fase 5 | El agente pregunta al equipo |
+| Horario en que responde una persona | Fase 5 | El agente no promete una hora |
+| Cuánto se guardan los chats anónimos | Fase 6 | 90 días |
 | Plan de Shopify | Fase 6 | Eventos simulados |
 | Proveedor y forma de seguimiento | Fase 6 | Eventos simulados |
 | Feriados móviles del año | Fase 6 | Solo están los de fecha fija y el Viernes Santo de 2027 |

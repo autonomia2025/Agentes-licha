@@ -1,16 +1,18 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ACTIVIDAD, CHATS, CONFIG_INICIAL, MEJORAS, PENDIENTES, type Chat, type Mejora, type Pendiente } from "../lib/datos.ts";
+import type { Conversacion, Solicitud } from "../lib/agente.ts";
+import { CONFIG_INICIAL, MEJORAS, type Mejora } from "../lib/datos.ts";
 import { mensajeriaSimulada, type Envio } from "../lib/conexiones.ts";
-import { avanzar, iniciar, type Demo } from "../lib/demostracion.ts";
+import * as demo_ from "../lib/demostracion.ts";
+import type { Saber } from "../lib/negocio.ts";
 import { enviarAhora, type Caso, type FlujoId } from "../lib/seguimientos.ts";
 import { sincronizar, verTienda, type Vista as VistaTienda } from "../lib/tienda.ts";
-import type { AccionesPanel, DatosPanel, Marcas, Respuesta } from "../lib/panel.ts";
+import { ultimoQueHizo, type AccionesPanel, type DatosPanel, type Marcas, type Respuesta, type Suceso } from "../lib/panel.ts";
 import type { Config } from "../lib/tipos.ts";
 
 export const VISTAS = ["inicio", "conversaciones", "acciones", "pedidos", "clientes", "mejoras", "agente", "tienda"] as const;
 export type Vista = (typeof VISTAS)[number];
-type Suceso = (typeof ACTIVIDAD)[number];
+type Demo = demo_.Demo;
 
 export interface Servidor { datos: DatosPanel; acciones: AccionesPanel }
 
@@ -18,11 +20,15 @@ interface Estado {
   servidor?: Servidor; pedir: (f: (a: AccionesPanel) => Promise<Respuesta>) => Promise<Respuesta | undefined>;
   vista: Vista; ir: (v: Vista) => void;
   config: Config; cambiar: (c: Partial<Config>) => void;
-  pendientes: Pendiente[]; resolver: (p: Pendiente, aceptado: boolean) => void;
-  chats: Chat[]; editarChat: (id: string, f: (c: Chat) => Chat) => void;
-  actividad: Suceso[]; registrar: (texto: string, tipo: Suceso["tipo"]) => void;
+  chats: Conversacion[]; solicitudes: Solicitud[]; saber: Saber[]; actividad: Suceso[];
+  /** Lo que espera a una persona: decisiones y conversaciones entregadas. */
+  esperan: { solicitudes: Solicitud[]; chats: Conversacion[] };
+  chatElegido: string; elegirChat: (id: string) => void;
+  resolver: (s: Solicitud, acepta: boolean, texto?: string, ensenar?: boolean) => Promise<boolean>;
+  responderChat: (id: string, texto: string) => void; estadoChat: (id: string, e: Conversacion["estado"]) => void; olvidar: (id: string) => void;
+  /** La conversación de quien prueba la tienda como comprador. */
+  miChat?: Conversacion; pensando: string; hablar: (texto: string) => void; quitar: (i: number) => void; otroChat: () => void;
   mejoras: (Mejora & { aplicada?: boolean })[]; aplicarMejora: (id: string, si: boolean) => void;
-  preguntarDuda: (texto: string) => void;
   vistaTienda: VistaTienda; tomarAlerta: (pedido: string, tipo: string) => void;
   casoElegido: string; elegirCaso: (id: string) => void;
   casos: Caso[]; reloj: number; envios: Envio[]; apagados: FlujoId[];
@@ -33,16 +39,14 @@ interface Estado {
 const Ctx = createContext<Estado | null>(null);
 export const useEstado = () => useContext(Ctx)!;
 
-const hora = () => new Date().toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", hour12: false });
-
 export function Proveedor({ servidor: inicial, children }: { servidor?: Servidor; children: ReactNode }) {
   const [vista, setVista] = useState<Vista>("inicio");
   const [config, setConfig] = useState(inicial?.datos.config ?? CONFIG_INICIAL);
-  const [pendientes, setPendientes] = useState(PENDIENTES);
-  const [chats, setChats] = useState(CHATS);
-  const [actividad, setActividad] = useState(ACTIVIDAD);
+  const [chatElegido, setChatElegido] = useState("");
+  const [miId, setMiId] = useState("");
+  const [pensando, setPensando] = useState("");
   const [mejoras, setMejoras] = useState<Estado["mejoras"]>(MEJORAS);
-  const [demo, setDemo] = useState<Demo | null>(() => (inicial ? null : iniciar(CONFIG_INICIAL)));
+  const [demo, setDemo] = useState<Demo | null>(() => (inicial ? null : demo_.iniciar(CONFIG_INICIAL)));
   const [casoElegido, setCasoElegido] = useState("");
   const [apagados, setApagados] = useState<FlujoId[]>(inicial?.datos.apagados ?? []);
   const [aviso, setAviso] = useState<{ texto: string; deshacer?: () => void; n: number } | null>(null);
@@ -64,7 +68,16 @@ export function Proveedor({ servidor: inicial, children }: { servidor?: Servidor
 
   const ir = useCallback((v: Vista) => { location.hash = v; setVista(v); scrollTo(0, 0); }, []);
   const avisar = useCallback((texto: string, deshacer?: () => void) => setAviso({ texto, deshacer, n: Date.now() }), []);
-  const registrar = useCallback((texto: string, tipo: Suceso["tipo"]) => setActividad((a) => [{ hora: hora(), texto, tipo }, ...a].slice(0, 30)), []);
+  const ultima = useRef(demo);
+  ultima.current = demo;
+  // Las conversaciones de muestra las responde el agente al abrir la demostración.
+  const muestra = demo && !demo.chats.length ? demo : null;
+  useEffect(() => {
+    if (!muestra) return;
+    let sigue = true;
+    demo_.sembrar(muestra, CONFIG_INICIAL).then((d) => sigue && setDemo((x) => (x === muestra ? d : x)));
+    return () => { sigue = false; };
+  }, [muestra]);
 
   // Con servidor, cada cambio se guarda en la base y la pantalla muestra lo que quedó guardado.
   const [datos, setDatos] = useState(inicial?.datos);
@@ -96,30 +109,62 @@ export function Proveedor({ servidor: inicial, children }: { servidor?: Servidor
   }, [pedir]);
   useEffect(() => {
     if (!acciones) return;
-    const t = setInterval(() => { if (!document.hidden) acciones.refrescar().then((r) => r?.datos && recibir(r.datos), () => {}); }, 60_000);
+    const t = setInterval(() => { if (!document.hidden) acciones.refrescar().then((r) => r?.datos && recibir(r.datos), () => {}); }, vista === "conversaciones" || vista === "tienda" ? 10_000 : 60_000);
     return () => clearInterval(t);
-  }, [acciones, recibir]);
+  }, [acciones, recibir, vista]);
 
   const seg = useMemo(() => {
-    if (datos) return { casos: datos.casos, reloj: datos.reloj, envios: datos.envios, vistaTienda: datos.tienda };
+    if (datos) return { casos: datos.casos, reloj: datos.reloj, envios: datos.envios, vistaTienda: datos.tienda, chats: datos.chats, solicitudes: datos.solicitudes, saber: datos.saber };
     const d = demo!;
-    return { casos: d.tienda.casos, reloj: d.reloj, envios: d.envios, vistaTienda: verTienda(d.tienda, d.reloj, d.tomadas) };
+    return { casos: d.tienda.casos, reloj: d.reloj, envios: d.envios, vistaTienda: verTienda(d.tienda, d.reloj, d.tomadas), chats: d.chats, solicitudes: d.solicitudes, saber: d.saber };
   }, [datos, demo]);
+  const actividad = useMemo(() => ultimoQueHizo(seg.chats, seg.envios), [seg]);
+  const esperan = useMemo(() => ({
+    solicitudes: seg.solicitudes.filter((s) => s.estado === "espera"),
+    chats: seg.chats.filter((c) => c.estado === "persona" && c.mensajes.at(-1)?.de !== "persona"),
+  }), [seg]);
+  const cambiarDemo = useCallback((f: (d: Demo) => Demo) => setDemo((d) => d && f(d)), []);
+
+  const hablar = useCallback(async (texto: string) => {
+    if (pensando) return;
+    setPensando(texto);
+    if (acciones) {
+      const r = await pedir((a) => a.hablar(miId || null, texto));
+      if (r?.chat) setMiId(r.chat);
+    } else {
+      const id = miId || `chat${Date.now()}`;
+      setMiId(id);
+      const d = demo_.decir(ultima.current!, id, texto);
+      setDemo(d);
+      const [aplica] = await Promise.all([demo_.pensar(d, id, config), new Promise((r) => setTimeout(r, 650))]);
+      cambiarDemo(aplica);
+    }
+    setPensando("");
+  }, [acciones, cambiarDemo, config, miId, pedir, pensando]);
 
   const valor = useMemo<Estado>(() => ({
-    vista, ir, config, pendientes, chats, actividad, mejoras, avisar, registrar,
+    vista, ir, config, actividad, esperan, mejoras, avisar, chatElegido, pensando, hablar,
+    miChat: seg.chats.find((c) => c.id === miId), otroChat: () => setMiId(""),
+    elegirChat: (id) => { setChatElegido(id); if (id && vista !== "conversaciones") ir("conversaciones"); },
+    quitar: (i) => acciones ? void pedir((a) => a.quitar(miId, i)) : cambiarDemo((d) => demo_.quitar(d, miId, i)),
+    responderChat: (id, texto) => acciones ? void pedir((a) => a.responderChat(id, texto)) : cambiarDemo((d) => demo_.responderChat(d, id, texto)),
+    estadoChat: (id, e) => {
+      if (acciones) return void pedir((a) => a.estadoChat(id, e));
+      cambiarDemo((d) => demo_.estadoChat(d, id, e));
+      avisar({ agente: "El agente sigue desde aquí", persona: "Ahora respondes tú", cerrada: "Conversación resuelta" }[e]);
+    },
+    olvidar: (id) => acciones ? void pedir((a) => a.olvidar(id)) : cambiarDemo((d) => ({ ...d, saber: d.saber.filter((s) => s.id !== id) })),
+    resolver: async (s, acepta, texto = "", ensenar = false) => {
+      if (acciones) { const r = await pedir((a) => a.resolver(s.id, acepta, texto, ensenar)); return !!r && !r.error; }
+      const r = demo_.decidirSolicitud(demo!, s.id, acepta, texto, ensenar, config);
+      if (typeof r === "string") { avisar(r); return false; }
+      setDemo(r);
+      avisar(s.tipo === "duda" ? "Respuesta enviada" : acepta ? "Aprobado. Ya se le avisó." : "Rechazado. Ya se le avisó.");
+      return true;
+    },
     servidor: acciones && datos && { datos, acciones }, pedir,
     cambiar: (c) => { setConfig((x) => ({ ...x, ...c })); if (acciones) guardar(c); },
-    resolver: (p, aceptado) => {
-      setPendientes((l) => l.filter((x) => x.id !== p.id));
-      avisar(aceptado ? p.hecho : `${p.titulo}: ${p.rechazar.toLowerCase()}`, () => setPendientes((l) => (l.some((x) => x.id === p.id) ? l : [p, ...l])));
-    },
-    editarChat: (id, f) => setChats((l) => l.map((c) => (c.id === id ? f(c) : c))),
     aplicarMejora: (id, si) => setMejoras((l) => l.map((m) => (m.id === id ? { ...m, aplicada: si } : m))),
-    preguntarDuda: (texto) => setPendientes((l) => l.some((p) => p.detalle === texto) ? l : [{
-      id: `d${Date.now()}`, titulo: "No sé qué responder", quien: "1 comprador preguntó", detalle: texto,
-      sugerencia: "Lo que respondas lo usaré desde ahora.", aceptar: "Sí", rechazar: "No", hecho: "Respuesta aprendida",
-    }, ...l]),
     ...seg, apagados, casoElegido,
     elegirCaso: (id) => { setCasoElegido(id); if (id && vista !== "acciones") ir("acciones"); },
     tomarAlerta: (pedido, tipo) => {
@@ -128,7 +173,7 @@ export function Proveedor({ servidor: inicial, children }: { servidor?: Servidor
       avisar("Anotado: lo llevas tú");
     },
     avanzar: (horas) => {
-      const d = avanzar(demo!, demo!.reloj + horas * 3_600_000, config, apagados);
+      const d = demo_.avanzar(demo!, demo!.reloj + horas * 3_600_000, config, apagados);
       const nuevos = d.envios.length - demo!.envios.length;
       setDemo(d);
       avisar(nuevos === 0 ? "No había nada que enviar" : nuevos === 1 ? "Se envió 1 mensaje de prueba" : `Se enviaron ${nuevos} mensajes de prueba`);
@@ -149,8 +194,8 @@ export function Proveedor({ servidor: inicial, children }: { servidor?: Servidor
       avisar(r.motivo ?? `Mensaje de prueba enviado a ${r.caso.persona}`);
     },
     alternarFlujo: (id) => acciones ? void pedir((a) => a.flujo(id)) : setApagados((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id])),
-    reiniciar: () => { setDemo(iniciar(config)); setCasoElegido(""); },
-  }), [vista, ir, config, pendientes, chats, actividad, mejoras, avisar, registrar, seg, apagados, acciones, datos, pedir, guardar, demo, casoElegido]);
+    reiniciar: () => { setDemo(demo_.iniciar(config)); setCasoElegido(""); setChatElegido(""); setMiId(""); },
+  }), [vista, ir, config, actividad, esperan, mejoras, avisar, chatElegido, miId, pensando, hablar, cambiarDemo, seg, apagados, acciones, datos, pedir, guardar, demo, casoElegido]);
 
   return (
     <Ctx.Provider value={valor}>

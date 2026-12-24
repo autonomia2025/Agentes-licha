@@ -1,13 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Check, Eye, EyeOff, Hand, LayoutDashboard, Minus, SendHorizontal, ShoppingBag, X } from "lucide-react";
-import { MEMORIA_INICIAL, responder, SALUDO, type Paso } from "../lib/conversacion.ts";
+import { Check, Eye, EyeOff, Hand, LayoutDashboard, Minus, RotateCcw, SendHorizontal, ShoppingBag, X } from "lucide-react";
+import { SALUDO } from "../lib/cerebro-simulado.ts";
+import { precioCon } from "../lib/herramientas.ts";
 import { pesos, producto, PRODUCTOS, TIENDA } from "../lib/datos.ts";
 import { useEstado } from "./estado.tsx";
 import { Dibujo } from "./piezas.tsx";
 
-interface Linea { de: "cliente" | "agente"; texto: string; pasos?: Paso[]; productos?: string[] }
-interface Item { id: string; molienda?: string; n: number }
 
 function Escena() {
   return (
@@ -39,43 +38,23 @@ function Escena() {
 }
 
 export function Tienda() {
-  const { config, ir, registrar, preguntarDuda, avisar } = useEstado();
+  const { config, ir, avisar, miChat, pensando, hablar: enviarle, quitar, otroChat } = useEstado();
   const [abierto, setAbierto] = useState(true);
   const [adentro, setAdentro] = useState(true);
   const [verCarrito, setVerCarrito] = useState(false);
-  const [memoria, setMemoria] = useState(MEMORIA_INICIAL);
-  const [carrito, setCarrito] = useState<Item[]>([]);
   const [texto, setTexto] = useState("");
-  const [pensando, setPensando] = useState(false);
-  const [lineas, setLineas] = useState<Linea[]>([{ de: "agente", texto: SALUDO[config.tono] }]);
-  const [ideas, setIdeas] = useState(["Ayúdame a elegir", "Quiero 90% de descuento", "¿Dónde está mi pedido?"]);
   const caja = useRef<HTMLDivElement>(null);
-  const espera = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => { caja.current?.scrollTo({ top: caja.current.scrollHeight }); }, [lineas, pensando, abierto, adentro]);
-  useEffect(() => () => clearTimeout(espera.current), []);
+  const lineas = miChat?.mensajes ?? [], carrito = miChat?.carrito ?? [], ultima = lineas.at(-1);
+  const ideas = pensando ? [] : !lineas.length ? ["Ayúdame a elegir", "Quiero 90% de descuento", "¿Dónde está mi pedido?"] : ultima?.ideas ?? [];
+  useEffect(() => { caja.current?.scrollTo({ top: caja.current.scrollHeight }); }, [lineas.length, pensando, abierto, adentro]);
   useEffect(() => { if (matchMedia("(max-width:860px)").matches) setAbierto(false); }, []);
 
-  const precio = (id: string) => Math.round(producto(id).precio * (1 - (memoria.descuentos[id] ?? 0) / 100));
+  const precio = (id: string) => precioCon(producto(id), miChat?.descuentos[id]);
   const total = carrito.reduce((s, i) => s + precio(i.id) * i.n, 0);
-  const poner = (id: string, molienda?: string) => setCarrito((c) => {
-    const ya = c.find((i) => i.id === id && i.molienda === molienda);
-    return ya ? c.map((i) => (i === ya ? { ...i, n: i.n + 1 } : i)) : [...c, { id, molienda, n: 1 }];
-  });
-
   const enviar = (t: string) => {
-    t = t.trim();
-    if (!t || pensando) return;
-    setAbierto(true); setTexto(""); setIdeas([]); setPensando(true);
-    setLineas((l) => [...l, { de: "cliente", texto: t }]);
-    espera.current = setTimeout(() => {
-      const r = responder(t, memoria, config);
-      setMemoria(r.memoria);
-      setLineas((l) => [...l, { de: "agente", texto: r.texto, pasos: r.pasos, productos: r.productos }]);
-      setIdeas(r.sugerencias); setPensando(false);
-      if (r.agregar) { poner(r.agregar.id, r.agregar.molienda); registrar(`Agregó ${producto(r.agregar.id).nombre} a un carrito`, "venta"); }
-      else { const f = r.pasos.find((p) => p.freno); if (f && !r.duda) registrar(`Se detuvo: ${f.texto.replace("Regla: ", "").toLowerCase()}`, "freno"); }
-      if (r.duda) preguntarDuda(r.duda);
-    }, 650);
+    if (!t.trim() || pensando) return;
+    setAbierto(true); setTexto("");
+    enviarle(t.trim());
   };
 
   return (
@@ -90,10 +69,10 @@ export function Tienda() {
           <h2>{carrito.length ? "Tu carrito" : "Tu carrito está vacío"}</h2>
           <ul className="lista" style={{ marginTop: 12 }}>
             {carrito.map((i, k) => (
-              <li key={i.id + i.molienda} className="fila"><span className="muestra"><Dibujo p={producto(i.id)} /></span>
-                <div className="crece"><h3>{producto(i.id).nombre}{i.n > 1 && ` × ${i.n}`}</h3><small>{i.molienda ?? producto(i.id).detalle}{memoria.descuentos[i.id] ? ` · ${memoria.descuentos[i.id]}% de descuento` : ""}</small></div>
+              <li key={i.id + i.opcion} className="fila"><span className="muestra"><Dibujo p={producto(i.id)} /></span>
+                <div className="crece"><h3>{producto(i.id).nombre}{i.n > 1 && ` × ${i.n}`}</h3><small>{i.opcion ?? producto(i.id).detalle}{miChat?.descuentos[i.id] ? ` · ${miChat.descuentos[i.id]}% de descuento` : ""}</small></div>
                 <b>{pesos(precio(i.id) * i.n)}</b>
-                <button className="boton redondo" aria-label={`Quitar ${producto(i.id).nombre}`} onClick={() => setCarrito((c) => c.filter((_, j) => j !== k))}><X size={18} /></button></li>
+                <button className="boton redondo" aria-label={`Quitar ${producto(i.id).nombre}`} onClick={() => quitar(k)}><X size={18} /></button></li>
             ))}
           </ul>
           {!!carrito.length && <div className="fila entre" style={{ marginTop: 16 }}><b>Total {pesos(total)}</b><button className="boton fuerte" onClick={() => avisar("Es una demostración: aquí se abriría el pago de Shopify")}>Ir a pagar</button></div>}
@@ -116,20 +95,23 @@ export function Tienda() {
       {!abierto ? <button className="boton fuerte abrir" onClick={() => setAbierto(true)}><span className="orbe" style={{ width: 32, height: 32 }} />¿Te ayudo?</button> : (
         <section className="vidrio asistente" aria-label="Asistente de la tienda">
           <header className="fila">
-            <span className={`orbe ${config.activo ? "" : "pausa"}`} /><div className="crece"><h2>Asistente</h2><small>{config.activo ? "Soy una IA" : "En pausa"}</small></div>
+            <span className={`orbe ${config.activo ? "" : "pausa"}`} /><div className="crece"><h2>Asistente</h2><small>{miChat?.estado === "persona" ? "Te atiende el equipo" : config.activo ? "Soy una IA" : "En pausa"}</small></div>
+            {!!lineas.length && <button className="boton redondo" aria-label="Empezar otra conversación" title="Empezar otra conversación" onClick={otroChat}><RotateCcw size={18} /></button>}
             <button className="boton redondo" aria-pressed={adentro} aria-label="Mostrar lo que hace por dentro" title="Mostrar lo que hace por dentro" onClick={() => setAdentro((v) => !v)}>{adentro ? <Eye size={19} /> : <EyeOff size={19} />}</button>
             <button className="boton redondo" aria-label="Minimizar" onClick={() => setAbierto(false)}><Minus size={19} /></button>
           </header>
           <div className="mensajes" ref={caja} aria-live="polite">
+            <div className="globito cliente">{SALUDO[config.tono]}</div>
             {lineas.map((l, i) => (
               <div key={i} style={{ display: "contents" }}>
                 {adentro && !!l.pasos?.length && <div className="por-dentro" style={{ alignSelf: "flex-start" }}>{l.pasos.map((p, k) => <span key={k} className={p.freno ? "freno" : ""} style={{ justifyContent: "flex-start" }}>{p.freno ? <Hand size={14} /> : <Check size={14} />}{p.texto}</span>)}</div>}
                 {/* En la tienda, quien escribe es el comprador: sus mensajes van a la derecha. */}
                 <div className={`globito ${l.de === "cliente" ? "agente" : "cliente"}`}>{l.texto}</div>
-                {l.productos?.map((id) => { const p = producto(id); return <div key={id} className="tarjeta"><Dibujo p={p} /><div><h3>{p.nombre}</h3><small>{pesos(precio(id))}</small></div><button className="boton" disabled={!p.stock || pensando} onClick={() => enviar(p.dibujo === "bolsa" ? `Agrega ${p.nombre}` : `Agrega la ${p.nombre}`)}>Agregar</button></div>; })}
+                {l.productos?.map((id) => { const p = producto(id); return <div key={id} className="tarjeta"><Dibujo p={p} /><div><h3>{p.nombre}</h3><small>{pesos(precio(id))}</small></div><button className="boton" disabled={!p.stock || !!pensando} onClick={() => enviar(p.dibujo === "bolsa" ? `Agrega ${p.nombre}` : `Agrega la ${p.nombre}`)}>Agregar</button></div>; })}
               </div>
             ))}
-            {pensando && <div className="globito cliente" aria-label="Escribiendo">Escribiendo…</div>}
+            {pensando && ultima?.de !== "cliente" && <div className="globito agente">{pensando}</div>}
+            {pensando && miChat?.estado !== "persona" && <div className="globito cliente" aria-label="Escribiendo">Escribiendo…</div>}
           </div>
           {!!ideas.length && <div className="sugerencias">{ideas.map((s) => <button key={s} className="boton" onClick={() => enviar(s)}>{s}</button>)}</div>}
           <footer><form className="escribe" onSubmit={(e) => { e.preventDefault(); enviar(texto); }}>

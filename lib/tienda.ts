@@ -14,7 +14,7 @@ export interface Persona {
   permisoCorreo: boolean; permisoWhatsapp: boolean; baja: boolean; reclamo: boolean; version: number;
   correoDesde: number; whatsappDesde: number; // cuándo se dio o quitó cada permiso
 }
-export interface Carrito { id: string; checkout?: string; personaId?: string; enCheckout: boolean; comprado: boolean; productos: Linea[]; total: number; creado: number; actualizado: number }
+export interface Carrito { id: string; checkout?: string; personaId?: string; enCheckout: boolean; comprado: boolean; productos: Linea[]; total: number; creado: number; actualizado: number; buscaPrecio?: boolean }
 export type Pago = "pendiente" | "pagado" | "devuelto";
 export interface Pedido {
   id: string; numero: string; personaId?: string; carrito?: string; checkout?: string; pago: Pago; pagado?: number; cancelado?: number;
@@ -35,6 +35,9 @@ export const TEMAS = [
   "fulfillments/create", "fulfillments/update", "fulfillment_events/create", "customers/update", "customers/delete", "customers/redact",
   "customers_email_marketing_consent/update", "customers_whats_app_marketing_consent/update",
 ] as const;
+
+/** Lo que el agente cuenta desde una conversación. Nunca llegan desde afuera. */
+export const TEMAS_CHAT = ["chat/contacto", "chat/baja", "chat/reclamo", "chat/resuelto", "chat/respuesta"] as const;
 
 // ---------- Lectura de los avisos ----------
 const texto = (x: unknown) => (x === null || x === undefined || x === "" ? undefined : String(x).slice(0, 300));
@@ -63,6 +66,7 @@ export function referencias(e: Evento) {
     carrito: familia === "carts" ? texto(d.token ?? d.id) : familia === "checkouts" ? texto(d.cart_token) ?? (texto(d.token) && `checkout:${d.token}`) : texto(d.cart_token),
     checkout: familia === "checkouts" ? texto(d.token) : texto(d.checkout_token),
     pedido: familia === "orders" ? texto(d.id) : texto(d.order_id),
+    persona: familia === "chat" ? texto(d.persona) : undefined,
     despacho: familia === "fulfillments" ? texto(d.id) : texto(d.fulfillment_id),
   };
 }
@@ -75,6 +79,13 @@ export function aplicar(t: Tienda, e: Evento, x: Extras): string[] {
   const v = fecha(d.updated_at) ?? e.ocurrido;
 
   switch (e.tema) {
+    case "chat/contacto":
+    case "chat/baja":
+    case "chat/reclamo":
+    case "chat/resuelto":
+    case "chat/respuesta":
+      desdeChat(t, e, v, x);
+      break;
     case "carts/create":
     case "carts/update": {
       if (!r.carrito) break;
@@ -158,6 +169,34 @@ export function aplicar(t: Tienda, e: Evento, x: Extras): string[] {
   }
   sincronizar(t, x);
   return borradas;
+}
+
+/** Lo que se supo conversando. Un correo escrito en un chat no prueba identidad: no revive permisos ni bajas anteriores. */
+function desdeChat(t: Tienda, e: Evento, v: number, x: Extras) {
+  const d = e.datos, r = referencias(e);
+  let p = r.persona ? t.personas.find((y) => y.id === r.persona)
+    : t.personas.find((y) => (r.correo ? y.correo === r.correo : !!r.telefono && y.telefono === r.telefono));
+  if (!p && r.persona) return;
+  if (!p) {
+    if ((!r.correo && !r.telefono) || !["chat/contacto", "chat/baja"].includes(e.tema)) return;
+    t.personas.push(p = { id: x.nuevoId(), nombre: texto(d.nombre) ?? SIN_NOMBRE, correo: r.correo, telefono: r.telefono, permisoCorreo: false, permisoWhatsapp: false, baja: false, reclamo: false, version: -1, correoDesde: 0, whatsappDesde: 0 });
+  }
+  if (e.tema === "chat/baja") p.baja = true;
+  else if (e.tema === "chat/reclamo") p.reclamo = true;
+  else if (e.tema === "chat/resuelto") p.reclamo = false;
+  else if (e.tema === "chat/respuesta") { for (const c of t.casos) if (c.personaId === p.id && flujo(c.flujo).tipo === "venta" && c.enviados.length) c.respondio = true; }
+  else {
+    if (p.nombre === SIN_NOMBRE && texto(d.nombre)) p.nombre = texto(d.nombre)!;
+    p.correo ??= r.correo;
+    p.telefono ??= r.telefono;
+    const permisos: unknown[] = Array.isArray(d.permisos) ? d.permisos : [];
+    // Solo quien nunca respondió antes puede quedar con permiso desde un chat sin identidad comprobada.
+    const puede = (desde: number) => !p!.baja && (desde === 0 || (!!r.persona && v > desde));
+    if (permisos.includes("correo") && p.correo && (!r.correo || p.correo === r.correo) && puede(p.correoDesde)) Object.assign(p, { permisoCorreo: true, correoDesde: v });
+    if (permisos.includes("whatsapp") && p.telefono && (!r.telefono || p.telefono === r.telefono) && puede(p.whatsappDesde)) Object.assign(p, { permisoWhatsapp: true, whatsappDesde: v });
+    const c = r.carrito ? t.carritos.find((y) => y.id === r.carrito) : undefined;
+    if (c) { c.personaId ??= p.id; c.buscaPrecio ||= d.busca_precio === true; }
+  }
 }
 
 const avance = (p: Pick<Pedido, "pago" | "cancelado">) => (p.cancelado ? 4 : 0) + { pendiente: 0, pagado: 1, devuelto: 2 }[p.pago];
@@ -313,17 +352,17 @@ export function contacto(p: Pick<Persona, "correo" | "telefono" | "permisoCorreo
 
 /** Crea los seguimientos que corresponden a los hechos y cierra los que ya no. */
 export function sincronizar(t: Tienda, x: Extras) {
-  const debe = new Map<string, { personaId: string; flujo: FlujoId; referencia: string; productoId: string; inicio: number }>();
+  const debe = new Map<string, { personaId: string; flujo: FlujoId; referencia: string; productoId: string; inicio: number; buscaPrecio?: boolean }>();
   const cierre = new Map<string, string>(), comprado = new Set<string>();
   const clave = (f: FlujoId, ref: string) => `${f}|${ref}`;
-  const pedir = (personaId: string | undefined, f: FlujoId, referencia: string, l: Linea[], inicio: number) => {
-    if (personaId) debe.set(clave(f, referencia), { personaId, flujo: f, referencia, productoId: principal(l), inicio });
+  const pedir = (personaId: string | undefined, f: FlujoId, referencia: string, l: Linea[], inicio: number, buscaPrecio?: boolean) => {
+    if (personaId) debe.set(clave(f, referencia), { personaId, flujo: f, referencia, productoId: principal(l), inicio, ...(buscaPrecio && { buscaPrecio }) });
   };
 
   for (const c of t.carritos) {
     if (yaCompro(c, t.pedidos)) { comprado.add(clave("carrito", c.id)).add(clave("checkout", c.id)); continue; }
     if (c.enCheckout) cierre.set(clave("carrito", c.id), "Siguió al checkout.");
-    if (c.productos.length) pedir(c.personaId, c.enCheckout ? "checkout" : "carrito", c.id, c.productos, c.actualizado);
+    if (c.productos.length) pedir(c.personaId, c.enCheckout ? "checkout" : "carrito", c.id, c.productos, c.actualizado, c.buscaPrecio);
     else for (const f of ["carrito", "checkout"] as const) cierre.set(clave(f, c.id), "Vació el carrito.");
   }
   for (const p of t.pedidos) {
@@ -361,7 +400,7 @@ export function sincronizar(t: Tienda, x: Extras) {
     c.cerrado = cierre.get(k);
     if (comprado.has(k)) c.compro = true;
     if (d) {
-      Object.assign(c, { personaId: d.personaId, productoId: d.productoId });
+      Object.assign(c, { personaId: d.personaId, productoId: d.productoId, ...(d.buscaPrecio && { buscaPrecio: true }) });
       if (!c.enviados.length) c.inicio = d.inicio; // si sigue comprando, la espera parte de nuevo
       debe.delete(k);
     }
@@ -389,6 +428,22 @@ const decir = (m: Movimiento) => {
   const donde = m.ciudad ? ` · ${m.ciudad}` : "";
   return m.estado === "in_transit" ? (enAduana(m) ? `En aduana${donde}` : enChileYa(m) ? `En camino dentro de Chile${donde}` : `En viaje${donde}`) : `${MOVIMIENTO[m.estado] ?? "Hubo un movimiento"}${donde}`;
 };
+
+/** Lo que se le puede contar a la persona sobre su pedido, sin prometer nada que no se sepa. */
+export function fichaPedido(p: Pedido, despachos: Despacho[], nombre: string, ahora: number) {
+  const { etapa } = etapaPedido(p, despachos), suyos = despachos.filter((f) => f.pedido === p.id && !f.anulado);
+  const van = diasHabiles(p.pagado ?? p.creado, ahora), productos = p.productos.map((l) => l.nombre + (l.cantidad > 1 ? ` × ${l.cantidad}` : "")).join(", ") || "tu pedido";
+  const estado: Record<Etapa, string> = {
+    carrito: "", checkout: "", por_pagar: "Está guardado, pero falta completar el pago.", preparando: "Está pagado y el proveedor lo está preparando.", viaje: "Va en viaje internacional.",
+    aduana: "Ya está en Chile, pasando por aduana.", reparto: "Ya está en Chile, en reparto.", entregado: "Figura entregado.", cancelado: p.cancelado ? "Está cancelado." : "El dinero ya fue devuelto.",
+  };
+  const activo = ["preparando", "viaje", "aduana", "reparto"].includes(etapa), num = suyos.find((f) => f.seguimiento)?.seguimiento;
+  return {
+    id: p.id, numero: p.numero, personaId: p.personaId ?? "", nombre, etapa, productos, total: p.total, pagado: p.pago === "pagado", despachado: suyos.length > 0,
+    alerta: alertaPedido(p, despachos, ahora)?.tipo,
+    resumen: [`Pedido ${p.numero}: ${productos}.`, estado[etapa], activo && `Lleva ${van} ${van === 1 ? "día hábil" : "días hábiles"} de un máximo de ${PLAZOS.total} días hábiles.`, activo && num && `Número de seguimiento: ${num}.`].filter(Boolean).join(" "),
+  };
+}
 
 /** `vistas` guarda quién tomó cada atraso, con la clave "pedido:tipo". */
 export function verTienda(t: Tienda, ahora: number, vistas: Record<string, string> = {}): Vista {

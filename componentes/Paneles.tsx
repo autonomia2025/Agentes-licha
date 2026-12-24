@@ -1,5 +1,5 @@
 "use client";
-import { Check } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { CONEXIONES, HABILIDADES, PRODUCTOS } from "../lib/datos.ts";
 import { descuentoPosible, margenTras } from "../lib/politicas.ts";
 import type { Autonomia, Tono } from "../lib/tipos.ts";
@@ -37,12 +37,12 @@ const FRASES: Record<Tono, string> = {
 };
 const AUTONOMIA: Record<Autonomia, string> = {
   supervisado: "Consulta y propone. Tú confirmas cada acción.",
-  controlado: "Actúa solo. Te pregunta si hay que devolver dinero o salirse de las reglas.",
-  avanzado: "También devuelve dinero, si está dentro del plazo.",
+  controlado: "Actúa solo. Te pregunta si hay que tocar un pedido, devolver dinero o salirse de las reglas.",
+  avanzado: "También cancela o corrige pedidos sin despachar, y devuelve dinero si está dentro del plazo.",
 };
 
 export function Agente() {
-  const { config: c, cambiar, ir } = useEstado();
+  const { config: c, cambiar, ir, saber, olvidar } = useEstado();
   const rebajables = PRODUCTOS.map((p) => ({ p, d: descuentoPosible(p, c) }));
   const slider = (id: "descuentoMax" | "margenMinimo" | "maxMensajesSemana", nombre: string, min: number, max: number, sufijo: string) => (
     <div>
@@ -90,6 +90,13 @@ export function Agente() {
                 <li key={h.id} className="fila"><div className="crece"><h3>{h.nombre}</h3><small>{h.detalle}</small></div>
                   <Interruptor id={`h-${h.id}`} nombre={h.nombre} activo={c.habilidades[h.id]} alCambiar={(v) => cambiar({ habilidades: { ...c.habilidades, [h.id]: v } })} /></li>
               ))}
+            </ul>
+          </section>
+          <section className="vidrio panel">
+            <h2>Lo que le enseñaste</h2>
+            {!saber.length && <p className="nota" style={{ marginTop: 8 }}>Cuando respondas una duda en Conversaciones, puedes dejarla guardada aquí para la próxima vez.</p>}
+            <ul className="lista" style={{ marginTop: 14 }}>
+              {saber.map((s) => <li key={s.id} className="fila"><div className="crece"><h3>{s.pregunta}</h3><small>{s.respuesta}</small></div><button className="boton redondo" aria-label={`Olvidar: ${s.pregunta}`} onClick={() => olvidar(s.id)}><X size={18} /></button></li>)}
             </ul>
           </section>
           <section className="vidrio panel">

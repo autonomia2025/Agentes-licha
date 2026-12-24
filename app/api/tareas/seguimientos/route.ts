@@ -2,6 +2,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { base } from "../../../../servidor/base.ts";
 import { alimentarSimulacion, limpiarAvisos, procesarAvisos } from "../../../../servidor/tienda.ts";
+import { atenderPendientes, limpiarConversaciones } from "../../../../servidor/conversaciones.ts";
 import { darVuelta } from "../../../../servidor/seguimientos.ts";
 
 export const dynamic = "force-dynamic";
@@ -14,5 +15,7 @@ export async function GET(r: Request) {
   await alimentarSimulacion(b, ahora);
   const avisos = await procesarAvisos(b);
   await limpiarAvisos(b);
+  await limpiarConversaciones(b, ahora);
+  await atenderPendientes(b, ahora);
   return Response.json({ avisos, enviados: await darVuelta(b, ahora) });
 }

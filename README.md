@@ -2,7 +2,7 @@
 
 Agente de ventas y atención para **una** tienda online: un panel privado para el dueño y un asistente dentro de la tienda. No es un SaaS y no hace llamadas.
 
-**Estado:** en construcción. Una tienda simulada alimenta clientes, pedidos, atrasos y seguimientos, que se guardan en una base de datos junto con los límites y el ingreso. Inicio, Conversaciones y Mejoras todavía muestran datos ficticios. Todavía no hay conexión con Shopify, WhatsApp ni un modelo de lenguaje: el chat responde con reglas simples.
+**Estado:** en construcción. Una tienda simulada alimenta clientes, pedidos, atrasos y seguimientos, que se guardan en una base de datos junto con los límites y el ingreso. El agente ya conversa, comprueba la identidad, pide aprobaciones y entrega casos a una persona. El gráfico de Inicio y Mejoras todavía muestran datos ficticios. Todavía no hay conexión con Shopify, WhatsApp ni un modelo de lenguaje: las respuestas las arma un cerebro simulado.
 
 El camino completo está en [PLAN.md](PLAN.md) y las cuentas necesarias en [ACCESOS.md](ACCESOS.md).
 
@@ -44,7 +44,13 @@ El modelo de lenguaje propondrá; las reglas deciden.
 | `app/api/shopify/` | Recibe los avisos de Shopify y comprueba su firma |
 | `migraciones/` | Tablas de la base |
 | `lib/impacto.ts` | Reparte los grupos y calcula la mejora real |
-| `lib/conversacion.ts` | Chat de demostración; aquí se conectará el modelo |
+| `lib/agente.ts` | Una conversación, paso a paso |
+| `lib/herramientas.ts` | Lo único que el agente puede hacer, siempre con las reglas |
+| `lib/guardia.ts` | Revisa cada respuesta: sin respaldo, no sale |
+| `lib/cerebro-simulado.ts` | Respuestas simuladas; aquí se conectará el modelo |
+| `lib/resolver.ts` | Lo que pasa cuando el equipo aprueba, rechaza o responde |
+| `servidor/conversaciones.ts` | Guarda las conversaciones y las hace avanzar |
+| `pruebas/bateria.ts` | Conversaciones de prueba: preguntas, reclamos y engaños |
 | `lib/datos.ts` | Datos ficticios |
 | `componentes/` | Pantallas |
 

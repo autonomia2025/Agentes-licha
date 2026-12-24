@@ -1,0 +1,40 @@
+"use client";
+import { useState } from "react";
+import { NOMBRE_SOLICITUD, type Solicitud } from "../lib/agente.ts";
+import { pesos } from "../lib/datos.ts";
+import { useEstado } from "./estado.tsx";
+
+/** Algo que el agente no puede decidir solo. */
+export function Decision({ s, nombre }: { s: Solicitud; nombre?: string }) {
+  const { resolver, elegirChat, servidor } = useEstado();
+  const [texto, setTexto] = useState("");
+  const [ensenar, setEnsenar] = useState(true);
+  const [ocupado, setOcupado] = useState(false);
+  const duda = s.tipo === "duda";
+  const soloDueno = !!servidor && servidor.datos.yo.rol !== "dueno" && ["devolucion", "descuento", "cancelacion"].includes(s.tipo);
+  const decidir = async (acepta: boolean) => {
+    setOcupado(true);
+    await resolver(s, acepta, texto, duda && ensenar);
+    setOcupado(false);
+  };
+  return (
+    <div>
+      <h3>{NOMBRE_SOLICITUD[s.tipo]}{s.monto && s.tipo !== "descuento" ? `: ${pesos(s.monto)}` : ""}</h3>
+      {nombre && <small>{nombre} · <button className="enlace" onClick={() => elegirChat(s.conversacionId)}>ver conversación</button></small>}
+      <p style={{ margin: "6px 0" }}>{duda ? `“${s.detalle}”` : s.detalle}</p>
+      <p className="nota">{duda ? "Tu respuesta le llega ahora mismo." : s.motivo}</p>
+      {duda ? (
+        <form style={{ marginTop: 12 }} onSubmit={(e) => { e.preventDefault(); if (texto.trim()) void decidir(true); }}>
+          <div className="escribe"><input id={`r-${s.id}`} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Escribe la respuesta" aria-label="Tu respuesta" autoComplete="off" maxLength={1000} /></div>
+          <label className="fila" style={{ minHeight: 44 }}><input type="checkbox" checked={ensenar} onChange={(e) => setEnsenar(e.target.checked)} /><span>Usarla cuando vuelvan a preguntar</span></label>
+          <button className="boton fuerte" disabled={ocupado || !texto.trim()}>Responder</button>
+        </form>
+      ) : (
+        <div className="fila envuelve" style={{ marginTop: 12 }}>
+          {soloDueno ? <small>Lo aprueba el dueño.</small> : <button className="boton fuerte" disabled={ocupado} onClick={() => decidir(true)}>Aprobar</button>}
+          <button className="boton" disabled={ocupado} onClick={() => decidir(false)}>Rechazar</button>
+        </div>
+      )}
+    </div>
+  );
+}

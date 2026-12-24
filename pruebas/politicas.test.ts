@@ -44,7 +44,9 @@ test("no se vende a quien tiene un reclamo abierto, ni sin permiso, ni de noche"
 test("los pedidos exigen identidad, y lo despachado no se cancela", () => {
   assert.equal(decidir("consultar_pedido", {}, c).resultado, "rechazar");
   const x = { identidadVerificada: true, confirmadoPorCliente: true };
-  assert.equal(decidir("cancelar_pedido", x, c).resultado, "permitir");
+  assert.equal(decidir("cancelar_pedido", x, c).resultado, "aprobar"); // hay que avisarle al proveedor
+  assert.equal(decidir("cancelar_pedido", x, { ...c, autonomia: "avanzado" }).resultado, "permitir");
+  assert.equal(decidir("cambiar_direccion", { ...x, confirmadoPorCliente: false }, c).resultado, "rechazar");
   assert.equal(decidir("cancelar_pedido", { ...x, pedidoDespachado: true }, c).resultado, "rechazar");
 });
 

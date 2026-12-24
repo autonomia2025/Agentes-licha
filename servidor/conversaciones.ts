@@ -1,0 +1,223 @@
+// Guarda las conversaciones y las hace avanzar. Qué puede hacer el agente está en lib/herramientas.ts.
+import { createHash, randomUUID } from "node:crypto";
+import { atender, conversacionNueva, type CanalChat, type Cerebro, type Conversacion, type Efecto, type Ficha, type Mensaje, type Mundo, type Solicitud } from "../lib/agente.ts";
+import { cerebroSimulado } from "../lib/cerebro-simulado.ts";
+import { guiones } from "../lib/conversaciones-simuladas.ts";
+import { avisarCarrito } from "../lib/herramientas.ts";
+import { MAX_FALLOS } from "../lib/mundo.ts";
+import type { Saber } from "../lib/negocio.ts";
+import { resolver } from "../lib/resolver.ts";
+import { fichaPedido } from "../lib/tienda.ts";
+import type { Base, Consulta, Fila } from "./base.ts";
+import { leerAjustes } from "./seguimientos.ts";
+import { anotarAviso, despachoDe, pedidoDe, procesarAvisos } from "./tienda.ts";
+
+const DIA = 86_400_000;
+const huella = (t: string) => createHash("sha256").update(t).digest("hex");
+
+const mensajeDe = (r: Fila): Mensaje => ({ de: r.de, texto: r.texto, cuando: +r.cuando, ...r.extra });
+const conversacionDe = (r: Fila, mensajes: Mensaje[]): Conversacion => ({
+  ...conversacionNueva(r.id, r.canal, +r.creada), ...r.datos, nombre: r.nombre, estado: r.estado, motivo: r.motivo ?? undefined,
+  personaId: r.persona_id ?? undefined, verificado: r.verificado ?? undefined, mensajes, creada: +r.creada, actualizada: +r.actualizada,
+});
+const solicitudDe = (r: Fila): Solicitud => ({ id: r.id, conversacionId: r.conversacion_id, tipo: r.tipo, estado: r.estado, detalle: r.detalle, motivo: r.motivo, pedido: r.pedido ?? undefined, productoId: r.producto ?? undefined, opcion: r.opcion ?? undefined, monto: r.monto === null ? undefined : Number(r.monto), creada: +r.creada, quien: r.quien ?? undefined });
+
+async function leerUna(q: Consulta, id: string): Promise<{ conv: Conversacion; version: number } | null> {
+  const [r] = await q("select * from conversaciones where id = $1", [id]);
+  if (!r) return null;
+  const dichos = await q("select * from dichos where conversacion_id = $1 order by id", [id]);
+  return { conv: conversacionDe(r, dichos.map(mensajeDe)), version: r.version };
+}
+
+/** Guarda solo si nadie la cambió mientras tanto. */
+async function guardar(q: Consulta, c: Conversacion, version: number, nuevos: Mensaje[], quien?: string): Promise<boolean> {
+  const { id, canal: _c, nombre, personaId, verificado, estado, motivo, mensajes: _m, creada: _a, actualizada, ...datos } = c;
+  const hecho = await q(`update conversaciones set nombre = $3, persona_id = coalesce($4, persona_id), verificado = $5, estado = $6, motivo = $7, datos = $8, actualizada = $9, version = version + 1
+    where id = $1 and version = $2 returning 1`, [id, version, nombre, personaId ?? null, verificado ?? null, estado, motivo ?? null, JSON.stringify(datos), new Date(actualizada)]);
+  if (!hecho.length) return false;
+  for (const { de, texto, cuando, ...extra } of nuevos) await q("insert into dichos (conversacion_id, de, quien, texto, extra, cuando) values ($1,$2,$3,$4,$5,$6)", [id, de, de === "persona" ? quien ?? null : null, texto, JSON.stringify(extra), new Date(cuando)]);
+  return true;
+}
+
+export async function leerSaber(q: Consulta): Promise<Saber[]> {
+  return (await q("select id, pregunta, respuesta from respuestas order by creada desc limit 300")).map((r) => ({ id: r.id, pregunta: r.pregunta, respuesta: r.respuesta }));
+}
+
+async function fichas(q: Consulta, donde: string, valores: unknown[], ahora: number): Promise<Ficha[]> {
+  const ps = await q(`select p.*, x.nombre as persona from pedidos p join personas x on x.id = p.persona_id where ${donde} order by p.creado desc limit 20`, valores);
+  const ds = (await q("select * from despachos where pedido = any($1)", [ps.map((p) => p.externo)])).map(despachoDe);
+  return ps.map((p) => fichaPedido(pedidoDe(p), ds, p.persona, ahora));
+}
+
+async function mundo(b: Base, ahora: number): Promise<Mundo> {
+  const { config } = await leerAjustes(b.q);
+  return {
+    ahora, config, saber: await leerSaber(b.q),
+    async verificar(numero, correo) {
+      const h = huella(correo);
+      // El intento se anota antes de mirar: probar muchos a la vez no sirve.
+      const n = await b.tx(async (q) => {
+        await q("select pg_advisory_xact_lock(7302, hashtext($1))", [h]);
+        await q("insert into verificaciones (huella, cuando) values ($1, $2)", [h, new Date(ahora)]);
+        return (await q("select count(*)::int as n from verificaciones where huella = $1 and cuando > $2", [h, new Date(ahora - DIA)]))[0].n as number;
+      });
+      if (n > MAX_FALLOS) return "bloqueado";
+      const [f] = await fichas(b.q, "p.numero = $1 and x.correo = $2", [numero, correo], ahora);
+      if (f) await b.q("delete from verificaciones where huella = $1", [h]);
+      return f ?? null;
+    },
+    pedidos: (personaId) => fichas(b.q, "p.persona_id = $1", [personaId], ahora),
+  };
+}
+
+/** Anota en la misma operación lo que el agente decidió. Devuelve los avisos que falta aplicar. */
+async function anotarEfectos(q: Consulta, c: Conversacion, efectos: Efecto[], ahora: number): Promise<string[]> {
+  const avisos: string[] = [];
+  for (const e of efectos) {
+    if (e.tipo === "solicitud") {
+      const s = e.solicitud;
+      await q("insert into solicitudes (id, conversacion_id, tipo, estado, detalle, motivo, pedido, producto, opcion, monto, creada, quien) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
+        [randomUUID(), c.id, s.tipo, s.estado, s.detalle, s.motivo, s.pedido ?? null, s.productoId ?? null, s.opcion ?? null, s.monto ?? null, new Date(ahora), s.estado === "aprobada" ? "Agente" : null]);
+      await q("insert into registro (quien, accion, detalle, persona_id) values ('Agente', $1, $2, $3)", [s.estado === "aprobada" ? "Hizo una gestión" : "Pidió una decisión", s.detalle, c.verificado ?? null]);
+    } else {
+      const id = `chat-${randomUUID()}`;
+      await anotarAviso({ q } as Base, { id, tema: e.tema, ocurrido: ahora, datos: JSON.parse(JSON.stringify(e.datos)) });
+      avisos.push(id);
+    }
+  }
+  return avisos;
+}
+async function aplicarAvisos(b: Base, c: Conversacion, avisos: string[]) {
+  for (const id of avisos) await procesarAvisos(b, id);
+  // Recién ahora existe la ficha de quien dejó su contacto. Sirve para ordenar, no prueba identidad.
+  if (avisos.length && !c.verificado && (c.contacto.correo || c.contacto.telefono)) {
+    const tel = c.contacto.telefono && (c.contacto.telefono.length === 9 ? `+56${c.contacto.telefono}` : `+${c.contacto.telefono}`);
+    await b.q("update conversaciones set persona_id = (select id from personas where correo = $2 or ($2::text is null and telefono = $3) limit 1) where id = $1 and verificado is null", [c.id, c.contacto.correo ?? null, tel ?? null]);
+  }
+}
+
+export interface Entrante {
+  id?: string; canal: CanalChat; texto: string; externo?: string;
+  /** Persona dueña del número de WhatsApp desde donde escribe. El canal ya comprobó quién es. */
+  personaId?: string;
+}
+
+/** Recibe un mensaje, deja que el agente responda y guarda todo. */
+export async function hablar(b: Base, m: Entrante, ahora: number, cerebro: Cerebro = cerebroSimulado): Promise<string | null> {
+  const texto = m.texto.trim().slice(0, 1000);
+  if (!texto) return null;
+  const id = m.id ?? randomUUID();
+  const nueva = await b.tx(async (q) => {
+    if (m.externo && (await q("select 1 from dichos where externo = $1", [m.externo])).length) return false;
+    const [p] = m.personaId ? await q("select nombre from personas where id = $1", [m.personaId]) : [];
+    await q("insert into conversaciones (id, canal, persona_id, verificado, nombre, estado, creada, actualizada) values ($1,$2,$3,$3,$4,'agente',$5,$5) on conflict (id) do nothing",
+      [id, m.canal, p ? m.personaId : null, p?.nombre ?? "Visita web", new Date(ahora)]);
+    const puesto = await q("insert into dichos (conversacion_id, externo, de, texto, cuando) values ($1,$2,'cliente',$3,$4) on conflict (externo) do nothing returning 1", [id, m.externo ?? null, texto, new Date(ahora)]);
+    if (!puesto.length) return false; // repetido: no debe tocar nada, o anularía la respuesta en curso
+    // Al volver a escribir, una conversación cerrada se abre de nuevo con el agente.
+    await q("update conversaciones set version = version + 1, actualizada = $2, estado = case when estado = 'cerrada' then 'agente' else estado end, motivo = case when estado = 'cerrada' then null else motivo end where id = $1", [id, new Date(ahora)]);
+    if (p) await anotarAviso({ q } as Base, { id: `chat-resp-${id}-${ahora}`, tema: "chat/respuesta", ocurrido: ahora, datos: { persona: m.personaId } });
+    return true;
+  });
+  if (!nueva) return id;
+  if (m.personaId) await procesarAvisos(b, `chat-resp-${id}-${ahora}`);
+  await pensar(b, id, ahora, cerebro);
+  return id;
+}
+
+async function pensar(b: Base, id: string, ahora: number, cerebro: Cerebro): Promise<void> {
+  const antes = await leerUna(b.q, id);
+  if (!antes) return;
+  const r = await atender(antes.conv, await mundo(b, ahora), cerebro);
+  if (r.conv === antes.conv) return;
+  // Si mientras pensaba llegó otro mensaje o una persona tomó el caso, esta respuesta ya no vale.
+  const avisos = await b.tx(async (q) => (await guardar(q, r.conv, antes.version, r.conv.mensajes.slice(antes.conv.mensajes.length))) ? anotarEfectos(q, r.conv, r.efectos, ahora) : null);
+  if (avisos) await aplicarAvisos(b, r.conv, avisos);
+}
+
+/** Si el servidor se cayó justo al responder, nadie queda hablando solo. */
+export async function atenderPendientes(b: Base, ahora: number, cerebro: Cerebro = cerebroSimulado): Promise<void> {
+  const lista = await b.q(`select id from conversaciones c where estado = 'agente' and actualizada between $1 and $2
+    and (select de from dichos d where d.conversacion_id = c.id order by d.id desc limit 1) = 'cliente' limit 50`, [new Date(ahora - DIA), new Date(ahora - 120_000)]);
+  for (const { id } of lista) await pensar(b, id, ahora, cerebro);
+}
+
+// ---------- Lo que hace el equipo ----------
+async function cambiar(b: Base, id: string, f: (c: Conversacion, q: Consulta) => Promise<{ conv: Conversacion; efectos?: Efecto[] } | string>, ahora: number, quien: string): Promise<string | null> {
+  const r = await b.tx(async (q) => {
+    const [ok] = await q("select id from conversaciones where id = $1 for update", [id]);
+    const x = ok && (await leerUna(q, id));
+    if (!x) return "Esa conversación ya no existe.";
+    const h = await f(x.conv, q);
+    if (typeof h === "string") return h;
+    await guardar(q, h.conv, x.version, h.conv.mensajes.slice(x.conv.mensajes.length), quien);
+    return { conv: h.conv, avisos: await anotarEfectos(q, h.conv, h.efectos ?? [], ahora) };
+  });
+  if (typeof r === "string") return r;
+  await aplicarAvisos(b, r.conv, r.avisos);
+  return null;
+}
+const anotar = (q: Consulta, quien: string, accion: string, detalle: string, persona?: string) => q("insert into registro (quien, accion, detalle, persona_id) values ($1,$2,$3,$4)", [quien, accion, detalle.slice(0, 500), persona ?? null]);
+
+export const responderPersona = (b: Base, quien: string, id: string, texto: string, ahora: number) => cambiar(b, id, async (c, q) => {
+  await anotar(q, quien, "Respondió una conversación", c.nombre, c.personaId);
+  return { conv: { ...c, estado: "persona", motivo: undefined, actualizada: ahora, mensajes: [...c.mensajes, { de: "persona", texto, cuando: ahora }] } };
+}, ahora, quien);
+
+export type EstadoChat = Conversacion["estado"];
+export const cambiarEstado = (b: Base, quien: string, id: string, estado: EstadoChat, ahora: number) => cambiar(b, id, async (c, q) => {
+  await anotar(q, quien, { agente: "Devolvió una conversación al agente", persona: "Tomó una conversación", cerrada: "Cerró una conversación" }[estado], c.nombre, c.personaId);
+  const resuelto = estado === "cerrada" && c.reclamo && c.verificado;
+  return { conv: { ...c, estado, motivo: undefined, ...(resuelto && { reclamo: false }) }, efectos: resuelto ? [{ tipo: "evento", tema: "chat/resuelto", datos: { persona: c.verificado } }] : [] };
+}, ahora, quien);
+
+export async function resolverSolicitud(b: Base, quien: string, id: string, acepta: boolean, texto: string, ensenar: boolean, ahora: number): Promise<string | null> {
+  const [s] = await b.q("select conversacion_id from solicitudes where id = $1", [id]);
+  if (!s) return "Eso ya no existe.";
+  return cambiar(b, s.conversacion_id, async (c, q) => {
+    const sol = solicitudDe((await q("select * from solicitudes where id = $1", [id]))[0]);
+    const [pedido] = sol.pedido && c.verificado ? await fichas(q, "p.numero = $1 and p.persona_id = $2", [sol.pedido, c.verificado], ahora) : [];
+    const r = resolver(c, sol, acepta, texto, quien, (await leerAjustes(q)).config, ahora, pedido);
+    if (typeof r === "string") return r;
+    await q("update solicitudes set estado = $2, quien = $3, resuelta = $4 where id = $1", [id, r.solicitud.estado, quien, new Date(ahora)]);
+    if (sol.tipo === "duda" && ensenar) await q("insert into respuestas (pregunta, respuesta, quien) values ($1,$2,$3)", [sol.detalle, texto.trim(), quien]);
+    await anotar(q, quien, sol.tipo === "duda" ? "Respondió una duda" : acepta ? "Aprobó una solicitud" : "Rechazó una solicitud", sol.detalle, c.personaId);
+    return r;
+  }, ahora, quien);
+}
+
+export const quitarDelCarrito = (b: Base, id: string, i: number, ahora: number) => cambiar(b, id, async (c) => {
+  const conv = { ...c, carrito: c.carrito.filter((_, k) => k !== i) };
+  return { conv, efectos: [avisarCarrito(conv, ahora)] };
+}, ahora, "Cliente");
+
+export async function olvidar(b: Base, id: string): Promise<void> { await b.q("delete from respuestas where id = $1", [id]); }
+
+export async function leerConversaciones(q: Consulta, ahora: number): Promise<{ chats: Conversacion[]; solicitudes: Solicitud[] }> {
+  const filas = await q(`select * from conversaciones where actualizada > $1 or estado = 'persona' or id in (select conversacion_id from solicitudes where estado = 'espera')
+    order by actualizada desc limit 200`, [new Date(ahora - 30 * DIA)]);
+  const ids = filas.map((c) => c.id);
+  const dichos = await q("select * from (select d.*, row_number() over (partition by conversacion_id order by id desc) as n from dichos d where conversacion_id = any($1)) x where n <= 80 order by id", [ids]);
+  const de = Map.groupBy(dichos, (d) => d.conversacion_id);
+  return {
+    // Lo que el agente usa por dentro no hace falta en la pantalla.
+    chats: filas.map((r) => ({ ...conversacionDe(r, (de.get(r.id) ?? []).map(mensajeDe)), hechos: [], memoria: {} })),
+    solicitudes: (await q("select * from solicitudes where conversacion_id = any($1) order by creada desc", [ids])).map(solicitudDe),
+  };
+}
+
+/** Una visita que nunca dijo quién era se borra a los 90 días. */
+export async function limpiarConversaciones(b: Base, ahora: number): Promise<void> {
+  await b.q("delete from conversaciones where persona_id is null and actualizada < $1", [new Date(ahora - 90 * DIA)]);
+  await b.q("delete from verificaciones where cuando < $1", [new Date(ahora - 2 * DIA)]);
+}
+
+/** Conversaciones de muestra para la tienda simulada. */
+export async function sembrarConversaciones(b: Base, ahora: number, base = ahora): Promise<void> {
+  if ((await b.q("select 1 from conversaciones limit 1")).length) return;
+  for (const g of guiones(ahora, base)) {
+    const [p] = g.correo ? await b.q("select id from personas where correo = $1", [g.correo]) : [];
+    const id = randomUUID();
+    for (const [k, texto] of g.dice.entries()) await hablar(b, { id, canal: g.canal, texto, personaId: p?.id }, ahora - (g.hace - k) * 60_000);
+  }
+}

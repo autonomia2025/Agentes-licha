@@ -7,6 +7,7 @@ import { FLUJOS } from "../lib/seguimientos.ts";
 import { revisarConfig } from "../lib/validar.ts";
 import * as acceso from "../servidor/acceso.ts";
 import { alimentarSimulacion, procesarAvisos, tomarAlerta } from "../servidor/tienda.ts";
+import * as chat from "../servidor/conversaciones.ts";
 import { base } from "../servidor/base.ts";
 import { leerPanel } from "../servidor/panel.ts";
 import * as seg from "../servidor/seguimientos.ts";
@@ -62,6 +63,52 @@ export async function tomar(pedido: string, tipo: string) {
     if (!TIPOS_ALERTA.includes(texto(tipo)) || texto(pedido).length > 100) return { error: "Ese pedido ya no existe." };
     const error = await tomarAlerta(await base(), u.correo, texto(pedido), tipo);
     return error ? { error } : { hecho: "Anotado: lo llevas tú" };
+  });
+}
+
+export async function hablar(id: string | null, dicho: string) {
+  return responder(undefined, async () => {
+    if ((id !== null && !UUID.test(texto(id))) || !texto(dicho).trim()) return { error: "No se pudo enviar el mensaje." };
+    return { chat: (await chat.hablar(await base(), { id: id ?? undefined, canal: "web", texto: texto(dicho).slice(0, 400) }, Date.now())) ?? undefined };
+  });
+}
+export async function responderChat(id: string, dicho: string) {
+  return responder(undefined, async (u) => {
+    const t = texto(dicho).trim().slice(0, 1000);
+    if (!UUID.test(texto(id)) || !t) return { error: "Escribe un mensaje." };
+    const error = await chat.responderPersona(await base(), u.correo, id, t, Date.now());
+    return error ? { error } : {};
+  });
+}
+export async function estadoChat(id: string, estado: chat.EstadoChat) {
+  return responder(undefined, async (u) => {
+    if (!UUID.test(texto(id)) || !["agente", "persona", "cerrada"].includes(estado)) return { error: "Esa conversación ya no existe." };
+    const error = await chat.cambiarEstado(await base(), u.correo, id, estado, Date.now());
+    return error ? { error } : { hecho: { agente: "El agente sigue desde aquí", persona: "Ahora respondes tú", cerrada: "Conversación resuelta" }[estado] };
+  });
+}
+export async function resolver(id: string, acepta: boolean, dicho: string, ensenar: boolean) {
+  return responder(undefined, async (u) => {
+    if (!UUID.test(texto(id)) || typeof acepta !== "boolean") return { error: "Eso ya no existe." };
+    const b = await base();
+    const [s] = await b.q("select tipo from solicitudes where id = $1", [id]);
+    // Devolver dinero y rebajar precios lo decide el dueño.
+    if (u.rol !== "dueno" && acepta && ["devolucion", "descuento", "cancelacion"].includes(s?.tipo)) return { error: "Solo el dueño puede aprobar esto." };
+    const error = await chat.resolverSolicitud(b, u.correo, id, acepta, texto(dicho).slice(0, 1000), ensenar === true, Date.now());
+    return error ? { error } : { hecho: s.tipo === "duda" ? "Respuesta enviada" : acepta ? "Aprobado. Ya se le avisó." : "Rechazado. Ya se le avisó." };
+  });
+}
+export async function quitar(id: string, i: number) {
+  return responder(undefined, async () => {
+    if (!UUID.test(texto(id)) || !Number.isInteger(i)) return { error: "Ese carrito ya no existe." };
+    const error = await chat.quitarDelCarrito(await base(), id, i, Date.now());
+    return error ? { error } : {};
+  });
+}
+export async function olvidar(id: string) {
+  return responder("dueno", async () => {
+    if (UUID.test(texto(id))) await chat.olvidar(await base(), id);
+    return { hecho: "Respuesta borrada" };
   });
 }
 

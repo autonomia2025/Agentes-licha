@@ -1,7 +1,7 @@
 // Guarda los avisos de la tienda y mantiene al día personas, pedidos y seguimientos. La lógica está en lib/tienda.ts.
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { avisos, TAMANO } from "../lib/tienda-simulada.ts";
-import { aplicar, referencias, TEMAS, verTienda, type Carrito, type Despacho, type Evento, type Pedido, type Persona, type Tienda, type Vista } from "../lib/tienda.ts";
+import { aplicar, referencias, TEMAS, TEMAS_CHAT, verTienda, type Carrito, type Despacho, type Evento, type Pedido, type Persona, type Tienda, type Vista } from "../lib/tienda.ts";
 import type { Caso } from "../lib/seguimientos.ts";
 import type { Base, Consulta, Fila } from "./base.ts";
 import { CANDADO } from "./candado.ts";
@@ -16,19 +16,19 @@ export function firmaValida(cuerpo: Buffer | string, firma: string | null, secre
 const n = (x: Date | null) => (x ? +x : undefined);
 const f = (x?: number) => (x === undefined ? null : new Date(x));
 const personaDe = (r: Fila): Persona => ({ id: r.id, externo: r.externo ?? undefined, nombre: r.nombre, correo: r.correo ?? undefined, telefono: r.telefono ?? undefined, permisoCorreo: r.permiso_correo, permisoWhatsapp: r.permiso_whatsapp, baja: r.baja, reclamo: r.reclamo, version: +r.version, correoDesde: +r.correo_desde, whatsappDesde: +r.whatsapp_desde });
-const carritoDe = (r: Fila): Carrito => ({ id: r.externo, checkout: r.checkout ?? undefined, personaId: r.persona_id ?? undefined, enCheckout: r.en_checkout, comprado: r.comprado, productos: r.productos, total: Number(r.total), creado: +r.creado, actualizado: +r.actualizado });
-const pedidoDe = (r: Fila): Pedido => ({ id: r.externo, numero: r.numero, personaId: r.persona_id ?? undefined, carrito: r.carrito ?? undefined, checkout: r.checkout ?? undefined, pago: r.pago, pagado: n(r.pagado), cancelado: n(r.cancelado), parcial: r.parcial, productos: r.productos, total: Number(r.total), creado: +r.creado, actualizado: +r.actualizado });
-const despachoDe = (r: Fila): Despacho => ({ id: r.externo, pedido: r.pedido ?? undefined, anulado: r.anulado, seguimiento: r.seguimiento ?? undefined, url: r.url ?? undefined, empresa: r.empresa ?? undefined, creado: +r.creado, actualizado: +r.actualizado, movimientos: r.movimientos });
+const carritoDe = (r: Fila): Carrito => ({ id: r.externo, checkout: r.checkout ?? undefined, personaId: r.persona_id ?? undefined, enCheckout: r.en_checkout, comprado: r.comprado, productos: r.productos, total: Number(r.total), creado: +r.creado, actualizado: +r.actualizado, ...(r.busca_precio && { buscaPrecio: true }) });
+export const pedidoDe = (r: Fila): Pedido => ({ id: r.externo, numero: r.numero, personaId: r.persona_id ?? undefined, carrito: r.carrito ?? undefined, checkout: r.checkout ?? undefined, pago: r.pago, pagado: n(r.pagado), cancelado: n(r.cancelado), parcial: r.parcial, productos: r.productos, total: Number(r.total), creado: +r.creado, actualizado: +r.actualizado });
+export const despachoDe = (r: Fila): Despacho => ({ id: r.externo, pedido: r.pedido ?? undefined, anulado: r.anulado, seguimiento: r.seguimiento ?? undefined, url: r.url ?? undefined, empresa: r.empresa ?? undefined, creado: +r.creado, actualizado: +r.actualizado, movimientos: r.movimientos });
 
 /** Carga solo lo relacionado con un aviso, no la tienda completa. */
 async function cargar(q: Consulta, e: Evento): Promise<Tienda> {
   const r = referencias(e), nulo = (x?: string) => x ?? null;
   const delDespacho = r.despacho ? (await q("select pedido from despachos where externo = $1", [r.despacho]))[0]?.pedido : null;
   const pedido = nulo(r.pedido) ?? delDespacho ?? null;
-  const ids = (await q(`select id from personas where externo = $1 or correo = $2 or ($1::text is null and $2::text is null and telefono = $3)
+  const ids = (await q(`select id from personas where externo = $1 or correo = $2 or id::text = $7 or ($1::text is null and $2::text is null and telefono = $3)
     union select persona_id from carritos where externo = $4 or checkout = $5
     union select persona_id from pedidos where externo = $6 or carrito = $4 or checkout = $5`,
-    [nulo(r.cliente), nulo(r.correo), nulo(r.telefono), nulo(r.carrito), nulo(r.checkout), pedido])).map((x) => x.id).filter(Boolean);
+    [nulo(r.cliente), nulo(r.correo), nulo(r.telefono), nulo(r.carrito), nulo(r.checkout), pedido, nulo(r.persona)])).map((x) => x.id).filter(Boolean);
   const personas = (await q("select * from personas where id = any($1)", [ids])).map(personaDe);
   const pedidos = (await q("select * from pedidos where persona_id = any($1) or externo = $2 or carrito = $3 or checkout = $4", [ids, pedido, nulo(r.carrito), nulo(r.checkout)])).map(pedidoDe);
   const carritos = (await q("select * from carritos where persona_id = any($1) or externo = $2 or checkout = $3", [ids, nulo(r.carrito), nulo(r.checkout)])).map(carritoDe);
@@ -36,7 +36,7 @@ async function cargar(q: Consulta, e: Evento): Promise<Tienda> {
   const filas = await q("select c.*, array(select m.paso from mensajes m where m.caso_id = c.id) as pasos from casos c where c.persona_id = any($1)", [ids]);
   const casos = filas.map((c): Caso => ({
     id: c.id, persona: "", personaId: c.persona_id, flujo: c.flujo, productoId: c.producto, inicio: +c.inicio, permiso: false, referencia: c.referencia, cerrado: c.cerrado ?? undefined,
-    compro: c.compro, respondio: c.respondio, pausado: c.pausado, enviados: c.pasos.map((paso: number) => ({ paso, cuando: 0 })),
+    ...(c.busca_precio && { buscaPrecio: true }), compro: c.compro, respondio: c.respondio, pausado: c.pausado, enviados: c.pasos.map((paso: number) => ({ paso, cuando: 0 })),
   }));
   return { personas, carritos, pedidos, despachos, casos };
 }
@@ -47,22 +47,22 @@ async function guardar(q: Consulta, antes: Tienda, t: Tienda, borradas: string[]
   for (const p of cambio(antes.personas, t.personas)) await q(`insert into personas (id, externo, nombre, correo, telefono, permiso_correo, permiso_whatsapp, baja, reclamo, version, correo_desde, whatsapp_desde) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
     on conflict (id) do update set externo = excluded.externo, nombre = excluded.nombre, correo = excluded.correo, telefono = excluded.telefono, permiso_correo = excluded.permiso_correo, permiso_whatsapp = excluded.permiso_whatsapp, baja = excluded.baja, reclamo = excluded.reclamo, version = excluded.version, correo_desde = excluded.correo_desde, whatsapp_desde = excluded.whatsapp_desde`,
     [p.id, p.externo ?? null, p.nombre, p.correo ?? null, p.telefono ?? null, p.permisoCorreo, p.permisoWhatsapp, p.baja, p.reclamo, f(p.version), f(p.correoDesde), f(p.whatsappDesde)]);
-  for (const c of cambio(antes.carritos, t.carritos)) await q(`insert into carritos (externo, checkout, persona_id, en_checkout, comprado, productos, total, creado, actualizado) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-    on conflict (externo) do update set checkout = excluded.checkout, persona_id = excluded.persona_id, en_checkout = excluded.en_checkout, comprado = excluded.comprado, productos = excluded.productos, total = excluded.total, creado = excluded.creado, actualizado = excluded.actualizado`,
-    [c.id, c.checkout ?? null, c.personaId ?? null, c.enCheckout, c.comprado, JSON.stringify(c.productos), c.total, f(c.creado), f(c.actualizado)]);
+  for (const c of cambio(antes.carritos, t.carritos)) await q(`insert into carritos (externo, checkout, persona_id, en_checkout, comprado, productos, total, creado, actualizado, busca_precio) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+    on conflict (externo) do update set busca_precio = excluded.busca_precio, checkout = excluded.checkout, persona_id = excluded.persona_id, en_checkout = excluded.en_checkout, comprado = excluded.comprado, productos = excluded.productos, total = excluded.total, creado = excluded.creado, actualizado = excluded.actualizado`,
+    [c.id, c.checkout ?? null, c.personaId ?? null, c.enCheckout, c.comprado, JSON.stringify(c.productos), c.total, f(c.creado), f(c.actualizado), !!c.buscaPrecio]);
   for (const p of cambio(antes.pedidos, t.pedidos)) await q(`insert into pedidos (externo, numero, persona_id, carrito, checkout, pago, pagado, cancelado, parcial, productos, total, creado, actualizado) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
     on conflict (externo) do update set numero = excluded.numero, persona_id = excluded.persona_id, carrito = excluded.carrito, checkout = excluded.checkout, pago = excluded.pago, pagado = excluded.pagado, cancelado = excluded.cancelado, parcial = excluded.parcial, productos = excluded.productos, total = excluded.total, actualizado = excluded.actualizado`,
     [p.id, p.numero, p.personaId ?? null, p.carrito ?? null, p.checkout ?? null, p.pago, f(p.pagado), f(p.cancelado), p.parcial, JSON.stringify(p.productos), p.total, f(p.creado), f(p.actualizado)]);
   for (const d of cambio(antes.despachos, t.despachos)) await q(`insert into despachos (externo, pedido, anulado, seguimiento, url, empresa, creado, actualizado, movimientos) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
     on conflict (externo) do update set pedido = excluded.pedido, anulado = excluded.anulado, seguimiento = excluded.seguimiento, url = excluded.url, empresa = excluded.empresa, creado = excluded.creado, actualizado = excluded.actualizado, movimientos = excluded.movimientos`,
     [d.id, d.pedido ?? null, d.anulado, d.seguimiento ?? null, d.url ?? null, d.empresa ?? null, f(d.creado), f(d.actualizado), JSON.stringify(d.movimientos)]);
-  for (const c of cambio(antes.casos, t.casos)) await q(`insert into casos (id, persona_id, flujo, producto, inicio, compro, referencia, cerrado) values ($1,$2,$3,$4,$5,$6,$7,$8)
-    on conflict (id) do update set persona_id = excluded.persona_id, producto = excluded.producto, inicio = excluded.inicio, compro = excluded.compro, cerrado = excluded.cerrado`,
-    [c.id, c.personaId, c.flujo, c.productoId, f(c.inicio), !!c.compro, c.referencia ?? "", c.cerrado ?? null]);
+  for (const c of cambio(antes.casos, t.casos)) await q(`insert into casos (id, persona_id, flujo, producto, inicio, compro, referencia, cerrado, respondio, busca_precio) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+    on conflict (id) do update set persona_id = excluded.persona_id, producto = excluded.producto, inicio = excluded.inicio, compro = excluded.compro, cerrado = excluded.cerrado, respondio = excluded.respondio, busca_precio = excluded.busca_precio`,
+    [c.id, c.personaId, c.flujo, c.productoId, f(c.inicio), !!c.compro, c.referencia ?? "", c.cerrado ?? null, !!c.respondio, !!c.buscaPrecio]);
   const quedan = new Set(t.despachos.map((d) => d.id));
   await q("delete from despachos where externo = any($1)", [antes.despachos.filter((d) => !quedan.has(d.id)).map((d) => d.id)]);
   if (borradas.length) {
-    if (t.personas.length) await q("update registro set persona_id = $1 where persona_id = any($2)", [t.personas[0].id, borradas]); // fichas que se juntaron
+    if (t.personas.length) for (const [tabla, campo] of [["registro", "persona_id"], ["conversaciones", "persona_id"], ["conversaciones", "verificado"]]) await q(`update ${tabla} set ${campo} = $1 where ${campo} = any($2)`, [t.personas[0].id, borradas]); // fichas que se juntaron
     await q("delete from personas where id = any($1)", [borradas]);
   }
 }
@@ -98,7 +98,7 @@ export async function procesarAvisos(b: Base, solo?: string): Promise<number> {
 }
 
 export async function recibir(b: Base, e: Evento): Promise<void> {
-  if (!(TEMAS as readonly string[]).includes(e.tema)) return;
+  if (!([...TEMAS, ...TEMAS_CHAT] as string[]).includes(e.tema)) return;
   if (await anotarAviso(b, e)) await procesarAvisos(b, e.id);
 }
 

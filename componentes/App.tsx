@@ -17,8 +17,8 @@ const MENU: [Vista, string, typeof Home][] = [
 const PANTALLA = { inicio: Inicio, conversaciones: Conversaciones, acciones: Acciones, pedidos: Pedidos, clientes: Clientes, mejoras: Mejoras, agente: Agente };
 
 function Marco() {
-  const { vista, ir, pendientes, config, cambiar, avisar, servidor, vistaTienda } = useEstado();
-  const cuentas: Partial<Record<Vista, number>> = { inicio: pendientes.length, pedidos: vistaTienda.recorridos.filter((r) => r.alerta && !r.alerta.vista).length };
+  const { vista, ir, esperan, config, cambiar, avisar, servidor, vistaTienda } = useEstado();
+  const cuentas: Partial<Record<Vista, number>> = { conversaciones: new Set([...esperan.chats.map((c) => c.id), ...esperan.solicitudes.map((s) => s.conversacionId)]).size, pedidos: vistaTienda.recorridos.filter((r) => r.alerta && !r.alerta.vista).length };
   if (vista === "tienda") return <Tienda />;
   const Pantalla = PANTALLA[vista];
   return (
