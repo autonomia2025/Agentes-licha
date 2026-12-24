@@ -297,6 +297,10 @@ blockquote{font-size:19px;line-height:1.4;font-weight:540;letter-spacing:-.012em
 .dos-lados{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:stretch;margin-top:14px}
 .dos-lados .redaccion{display:grid;grid-template-rows:1fr auto;gap:10px}
 .dos-lados .redaccion textarea{min-height:148px}
+.instrucciones{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:28px;align-items:start}
+.instrucciones textarea.dato{min-height:236px;max-height:60vh}
+.aviso{display:flex;gap:9px;padding:11px 14px;border-radius:12px;background:color-mix(in srgb,var(--alerta) 9%,transparent);font-size:14px;line-height:1.45}
+.aviso svg{flex:none;margin-top:1px;color:var(--alerta)}
 .agregar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:32px}
 .chip{min-height:32px;padding:0 12px;border-radius:16px;font-size:13px;font-weight:580;background:var(--hueco);box-shadow:inset 0 0 0 1px var(--linea)}
 .chip:hover{background:var(--alto)}
@@ -383,7 +387,7 @@ blockquote{font-size:19px;line-height:1.4;font-weight:540;letter-spacing:-.012em
   .embudo{grid-template-columns:minmax(0,1fr)}.embudo>div+div{border-left:0;border-top:1px solid var(--linea)}
   .renglon.pedido{grid-template-columns:minmax(0,1fr) auto}.renglon.pedido>:nth-child(2){justify-self:end}.renglon.pedido>:nth-child(n+3){grid-column:auto}
 }
-@media(max-width:1040px){.primero-lo-tuyo>:last-child{order:-1}.dos,.iguales{grid-template-columns:minmax(0,1fr)}.cifras{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 0}.cifras>:nth-child(odd){border-left:0}.cifras.tres{grid-template-columns:repeat(3,minmax(0,1fr))}.cifras.tres>:nth-child(n+2){border-left:1px solid var(--linea)}}
+@media(max-width:1040px){.instrucciones{grid-template-columns:minmax(0,1fr);gap:16px}.primero-lo-tuyo>:last-child{order:-1}.dos,.iguales{grid-template-columns:minmax(0,1fr)}.cifras{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 0}.cifras>:nth-child(odd){border-left:0}.cifras.tres{grid-template-columns:repeat(3,minmax(0,1fr))}.cifras.tres>:nth-child(n+2){border-left:1px solid var(--linea)}}
 @media(max-width:860px){
   :root{--aire:20px}
   .app{grid-template-columns:minmax(0,1fr);padding:16px 14px 104px}

@@ -1,6 +1,7 @@
 // Lo que llega del navegador no es de confiar: aquí se revisa antes de guardarlo.
 import { CONFIG_INICIAL } from "./datos.ts";
 import { FLUJOS, revisarPlan } from "./flujos.ts";
+import { indicacionesValidas } from "./indicaciones.ts";
 import type { Config } from "./tipos.ts";
 
 const RANGOS = { descuentoMax: [0, 30], margenMinimo: [10, 50], maxMensajesSemana: [0, 5], grupoControl: [0, 50] } as const;
@@ -24,6 +25,8 @@ export function revisarConfig(x: unknown): Partial<Config> | null {
       if (!claves.every((c) => typeof (v as Record<string, unknown>)[c] === "boolean")) return null;
     } else if (k === "vendedora") {
       if (typeof v !== "string" || !/^\p{L}[\p{L} ]{0,18}\p{L}$/u.test(v)) return null;
+    } else if (k === "indicaciones") {
+      if (!indicacionesValidas(v)) return null;
     } else if (k === "planes") {
       if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
       if (!Object.entries(v).every(([id, pasos]) => FLUJOS.some((f) => f.id === id) && revisarPlan(id as (typeof FLUJOS)[number]["id"], pasos) === null)) return null;

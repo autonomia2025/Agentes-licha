@@ -16,6 +16,7 @@ export const CONFIG_INICIAL: Config = {
     devoluciones: true, avisos: true, recompra: true, mejoras: true,
   },
   vendedora: "Sofía",
+  indicaciones: "",
   planes: {},
 };
 

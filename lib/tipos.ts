@@ -11,6 +11,7 @@ export interface Config {
   grupoControl: number; // porcentaje de carritos que no se contactan, para poder medir
   habilidades: Record<Habilidad, boolean>;
   vendedora: string; // el nombre con que se presenta
+  indicaciones: string; // cómo quiere el dueño que responda, con sus palabras
   /** Tiempos y textos que el dueño cambió. Lo que no está aquí queda de fábrica. */
   planes: Partial<Record<FlujoId, PasoPlan[]>>;
 }

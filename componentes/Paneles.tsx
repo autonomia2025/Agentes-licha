@@ -1,8 +1,10 @@
 "use client";
-import { ArrowRight, Check, X } from "lucide-react";
-import { useState } from "react";
+import { ArrowRight, Check, Info, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { FRENOS, type Freno } from "../lib/agente.ts";
 import { FICHA, HABILIDADES, PRODUCTOS, saludo, TIENDA } from "../lib/datos.ts";
+import { avisosDe, LARGO_INDICACIONES } from "../lib/indicaciones.ts";
 import { descuentoPosible, margenTras } from "../lib/politicas.ts";
 import type { Autonomia, Tono } from "../lib/tipos.ts";
 import { Conexiones } from "./Conexiones.tsx";
@@ -56,6 +58,7 @@ type Parte = (typeof PARTES)[number][0];
 export function Agente() {
   const { config: c, cambiar, ir, saber, olvidar, conexiones, parte: pedida, servidor } = useEstado();
   const [parte, setParte] = useState<Parte>(() => PARTES.find(([p]) => p === pedida)?.[0] ?? "voz");
+  const [borrador, setBorrador] = useState<string | null>(null);
   const real = conexiones.real;
   const rebajables = PRODUCTOS.map((p) => ({ p, d: descuentoPosible(p, c) }));
   const slider = (id: "descuentoMax" | "margenMinimo" | "maxMensajesSemana", nombre: string, min: number, max: number, sufijo: string) => (
@@ -70,7 +73,7 @@ export function Agente() {
         <div><h1>Enséñale a trabajar</h1><p>Como a alguien que entra a tu equipo: cómo habla, qué puede hacer y hasta dónde.</p></div>
         <Segmento nombre="Ver" valor={parte} alCambiar={setParte} opciones={PARTES.map(([v, t]): [Parte, string] => [v, v === "conexiones" && servidor ? "Conexiones y equipo" : t])} />
       </header>
-      {parte === "voz" && (
+      {parte === "voz" && (<>
         <div className="iguales">
           <section className="vidrio panel pila">
             <Titulo t="Quién atiende" nota="Con este nombre se presenta en el chat, en los correos y por WhatsApp." />
@@ -83,7 +86,8 @@ export function Agente() {
               <div className="hoja" style={{ paddingBlock: 24, gap: 10 }}><div className="carta"><p>{saludo(c)}</p></div><div className="globito agente" style={{ justifySelf: "end" }}>{FICHA.ficticia ? "Hola! Quiero algo suave" : "Hola! No sé cuál elegir"}</div><div className="carta" key={c.tono}><p>{FICHA.voz.ejemplo[c.tono]}</p></div></div></div>
           </section>
         </div>
-      )}
+        <Indicaciones borrador={borrador} alEscribir={setBorrador} alIr={setParte} />
+      </>)}
       {parte === "limites" && (
         <div className="iguales">
           <div className="columna">
@@ -171,6 +175,58 @@ function Vendedora() {
       <label>Nombre<input className="dato" value={nombre} maxLength={20} autoComplete="off" onChange={(e) => setNombre(e.target.value)} onBlur={() => { if (!vale) setNombre(config.vendedora); else if (nombre.trim() !== config.vendedora) cambiar({ vendedora: nombre.trim() }); }} /></label>
       <p className="nota">Dice que es {vale ? nombre.trim() : config.vendedora}, de {TIENDA}. No anda contando que es una inteligencia artificial, pero si se lo preguntan dice la verdad.</p>
     </>
+  );
+}
+
+const PARTIDAS: [string, string][] = [
+  ["Cómo tratar", "Trata a la gente "], ["Palabras que sí", "Usa palabras como "], ["Palabras que no", "Nunca digas "], ["Cómo despedirse", "Despídete con algo como "],
+  ["Ejemplo de respuesta", "Si te dicen: \nResponde parecido a: "],
+];
+/** Las instrucciones del dueño, con sus palabras. El borrador vive en Agente para no perderlo al cambiar de pestaña. */
+function Indicaciones({ borrador, alEscribir, alIr }: { borrador: string | null; alEscribir: (t: string | null) => void; alIr: (p: Parte) => void }) {
+  const { config: c, cambiar, avisar, pedir, servidor, conexiones, ir } = useEstado(), caja = useRef<HTMLTextAreaElement>(null), [guardando, setGuardando] = useState(false);
+  const puede = !servidor || servidor.datos.yo.rol === "dueno", texto = borrador ?? c.indicaciones, cambio = texto.trim() !== c.indicaciones, avisos = avisosDe(texto);
+  const responde = conexiones.puertas.some((p) => p.id === "ia" && p.encendida && !p.faltan.length);
+  const guardar = async () => {
+    const indicaciones = texto.trim(), antes = c.indicaciones;
+    if (servidor) {
+      setGuardando(true);
+      const r = await pedir((a) => a.config({ indicaciones }));
+      setGuardando(false);
+      if (!r || r.error) return; // lo escrito se queda en pantalla
+    } else cambiar({ indicaciones });
+    alEscribir(null);
+    avisar(responde ? `Guardado. ${c.vendedora} responde así desde ahora.` : "Guardado. Se usará cuando se conecte la IA.", () => cambiar({ indicaciones: antes }));
+  };
+  const sumar = (t: string) => {
+    const nuevo = `${texto.trimEnd()}${texto.trim() ? "\n" : ""}${t}`.slice(0, LARGO_INDICACIONES), corte = nuevo.length - t.length + (t.includes("\n") ? t.indexOf("\n") : t.length);
+    // Al tiro: si el foco se queda en el botón, el primer espacio que escriba lo vuelve a apretar.
+    flushSync(() => alEscribir(nuevo));
+    caja.current?.focus(); caja.current?.setSelectionRange(corte, corte);
+  };
+  return (
+    <section className="vidrio panel">
+      <Titulo t={`Tus instrucciones para ${c.vendedora}`} nota="Escríbele como a alguien que parte hoy en tu equipo: cómo tratar a la gente, qué decir y qué no." />
+      <div className="instrucciones">
+        <div className="pila" style={{ gap: 12 }}>
+          <textarea ref={caja} className="dato" aria-label={`Instrucciones para ${c.vendedora}`} value={texto} maxLength={LARGO_INDICACIONES} readOnly={!puede} onChange={(e) => alEscribir(e.target.value)}
+            placeholder={"Por ejemplo:\nTrata a la gente de tú, con cariño y sin apurarla.\nNunca digas “estimada”.\nSi te dicen que lo van a pensar, respóndeles: “dale, tranqui, acá estoy si te surge algo”."} />
+          {puede && <div className="agregar"><small>Agregar</small>{PARTIDAS.map(([n, t]) => <button key={n} type="button" className="chip" onClick={() => sumar(t)}>{n}</button>)}</div>}
+          {avisos.includes("dato") && <p className="aviso"><Info size={17} /><span>Aquí hay datos, como precios, plazos o garantía. {c.vendedora} no los puede prometer desde aquí: los precios salen de tu tienda y lo demás se escribe en <button className="enlace" onClick={() => alIr("sabe")}>Qué sabe</button>.</span></p>}
+          {avisos.includes("identidad") && <p className="aviso"><Info size={17} /><span>{c.vendedora} no anda contando que es una IA, pero si se lo preguntan siempre dice la verdad. Eso no se puede cambiar.</span></p>}
+        </div>
+        <ul className="lista">
+          <li><h3>Mandan sobre el tono</h3><small>Si chocan con “cercano” o con su manera de vender, ganan tus instrucciones.</small></li>
+          <li><h3>No pasan tus límites</h3><small>Los descuentos y permisos se cambian solo en <button className="enlace" onClick={() => alIr("limites")}>Límites</button>.</small></li>
+          <li><h3>Son para conversar</h3><small>Los mensajes de carritos y pedidos se escriben en <button className="enlace" onClick={() => ir("acciones", "flujos")}>Tiempos y mensajes</button>.</small></li>
+        </ul>
+      </div>
+      {puede && <div className="guardar">
+        <button className="boton fuerte" disabled={!cambio || guardando} onClick={guardar}>{guardando ? "Guardando" : cambio ? "Guardar" : c.indicaciones ? "Guardado" : "Guardar"}</button>
+        {cambio && <button className="boton" onClick={() => alEscribir(null)}>Descartar</button>}
+        <small>{!responde ? "En esta demo el chat usa respuestas de ejemplo. Tus instrucciones se notarán cuando se conecte la IA." : `${texto.length.toLocaleString("es-CL")} de ${LARGO_INDICACIONES.toLocaleString("es-CL")} letras`}</small>
+      </div>}
+    </section>
   );
 }
 

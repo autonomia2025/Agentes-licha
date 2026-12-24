@@ -175,7 +175,7 @@ export async function config(cambio: unknown) {
     if (!c) return { error: "Ese valor no está permitido." };
     // En una emergencia cualquiera del equipo puede detener al agente; todo lo demás es del dueño.
     const soloPausa = Object.keys(c).length === 1 && c.activo === false;
-    if (u.rol !== "dueno" && !soloPausa) return { error: "Solo el dueño puede cambiar los límites." };
+    if (u.rol !== "dueno" && !soloPausa) return { error: "Solo el dueño puede cambiar esto." };
     const b = await base();
     await seg.guardarConfig(b, u.correo, c);
     // Un texto nuevo de WhatsApp hay que mandarlo a aprobar. Mientras, se usa el de fábrica.

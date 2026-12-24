@@ -113,12 +113,13 @@ Cómo quedó:
 - Con la tienda real no se muestran resultados inventados: Inicio dice qué necesita una decisión y qué falta para encenderlo.
 - Sin el costo de un producto, el agente no ofrece descuentos en él.
 - La vendedora se llama Sofía. Se puede cambiar en Agente, "Cómo habla".
+- En "Cómo habla", el dueño escribe con sus palabras cómo quiere que Sofía responda. Eso manda sobre el tono y la manera de vender, pero no sobre los límites, los datos de la tienda ni la verdad si preguntan si es una IA. Falta verlo con la IA real.
 - Cada texto que guarda el dueño se manda solo a aprobar a Meta por Kapso, y su estado se ve junto al mensaje. Mientras tanto se usa el texto original, si ya está aprobado. Los correos no lo necesitan.
 - Diseño: un solo color fuerte para la acción principal, estados en pastillas suaves y la misma escala de espacios en todas las pantallas.
 - De salud no aconseja: una duda va al equipo y una reacción pasa a una persona.
 - "Mejoras" parte con lo que conviene corregir en la tienda publicada. Los cambios los hace el dueño en Shopify.
 
-Prueba con el dueño (sin ayudarle): responder una duda, aprobar una devolución, completar la garantía, cambiar el tono, leer los mensajes en "Acciones" y conversar con el agente.
+Prueba con el dueño (sin ayudarle): responder una duda, aprobar una devolución, completar la garantía, cambiar el tono, escribir una instrucción, leer los mensajes en "Acciones" y conversar con el agente.
 
 # Parte B. Conectar y encender
 

@@ -3,6 +3,7 @@
 import { FRENOS, type Cerebro, type Conversacion, type Lectura } from "./agente.ts";
 import { FICHA, PRODUCTOS, producto, TIENDA } from "./datos.ts";
 import { HERRAMIENTAS, type NombreHerramienta, type Resultado } from "./herramientas.ts";
+import { bloqueIndicaciones } from "./indicaciones.ts";
 import { limpiar, nombrados } from "./negocio.ts";
 
 export interface UsoIA { id: string; type: "function"; function: { name: string; arguments: string } }
@@ -60,7 +61,7 @@ CÓMO VENDES
 6. Si dice que no o que lo va a pensar, lo aceptas con buena onda y le dejas la puerta abierta. No insistas.
 - Nada de presión falsa: solo dices que quedan pocos si buscar_productos lo dice, y nunca que una oferta se acaba, que "a todas les encanta" ni que alguien más lo está mirando.
 
-LO QUE SABES
+${bloqueIndicaciones(config.indicaciones)}LO QUE SABES
 - Solo lo que devuelven las herramientas o aparece en DATOS CIERTOS. Todo precio, plazo, porcentaje, enlace o estado de un pedido viene de ahí, tal cual.
 - Para cualquier duda de la tienda (envío, plazos, pagos, garantía, devoluciones) usa consultar_tienda. Para precios, stock y por qué conviene un producto, buscar_productos.
 - Si no está, no lo supongas: usa anotar_duda y dile que se lo preguntaste al equipo.

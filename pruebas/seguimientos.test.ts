@@ -145,7 +145,8 @@ test("no se guarda un plan que rompa algo", () => {
     assert.ok(revisarPlan("checkout", mal), JSON.stringify(mal));
   assert.ok(revisarPlan("viaje", p({ rebaja: "Hola {nombre}! Va con {descuento} de descuento." })), "un aviso no rebaja");
   assert.deepEqual(revisarConfig({ planes: { checkout: p() }, vendedora: "Maite" }), { planes: { checkout: p() }, vendedora: "Maite" });
-  for (const mal of [{ planes: { nada: p() } }, { planes: [] }, { planes: null }, { vendedora: "" }, { vendedora: "<b>" }, { vendedora: "{nombre}" }]) assert.equal(revisarConfig(mal), null);
+  assert.deepEqual(revisarConfig({ indicaciones: "Trata de tú.\nSin apuro 😊" }), { indicaciones: "Trata de tú.\nSin apuro 😊" });
+  for (const mal of [{ planes: { nada: p() } }, { planes: [] }, { planes: null }, { vendedora: "" }, { vendedora: "<b>" }, { vendedora: "{nombre}" }, { indicaciones: 1 }, { indicaciones: null }, { indicaciones: "x".repeat(3001) }, { indicaciones: "a\u0000b" }]) assert.equal(revisarConfig(mal), null);
 });
 
 test("en WhatsApp real solo sale un texto que Meta ya aprobó", () => {
