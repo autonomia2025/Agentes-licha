@@ -45,7 +45,7 @@ export async function leerCasos(q: Consulta, ahora: number): Promise<Caso[]> {
   return casos.map((c) => ({
     id: c.id, persona: c.nombre, personaId: c.persona_id, flujo: c.flujo, productoId: c.producto, inicio: +c.inicio, referencia: c.referencia, cerrado: c.cerrado ?? undefined,
     enviados: (de.get(c.id) ?? []).map((e) => ({ paso: e.paso, cuando: +e.cuando })),
-    ...contacto({ id: c.persona_id, nombre: c.nombre, correo: c.correo, telefono: c.telefono, permisoCorreo: c.permiso_correo, permisoWhatsapp: c.permiso_whatsapp, baja: c.baja, reclamo: c.reclamo, version: 0 }, c.flujo),
+    ...contacto({ correo: c.correo, telefono: c.telefono, permisoCorreo: c.permiso_correo, permisoWhatsapp: c.permiso_whatsapp }, c.flujo),
     buscaPrecio: c.busca_precio, compro: c.compro, respondio: c.respondio, pausado: c.pausado, reclamo: c.reclamo, baja: c.baja,
   }));
 }

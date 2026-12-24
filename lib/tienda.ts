@@ -12,6 +12,7 @@ export interface Linea { sku: string; nombre: string; cantidad: number; precio: 
 export interface Persona {
   id: string; externo?: string; nombre: string; correo?: string; telefono?: string;
   permisoCorreo: boolean; permisoWhatsapp: boolean; baja: boolean; reclamo: boolean; version: number;
+  correoDesde: number; whatsappDesde: number; // cuándo se dio o quitó cada permiso
 }
 export interface Carrito { id: string; checkout?: string; personaId?: string; enCheckout: boolean; comprado: boolean; productos: Linea[]; total: number; creado: number; actualizado: number }
 export type Pago = "pendiente" | "pagado" | "devuelto";
@@ -32,6 +33,7 @@ export interface Evento { id: string; tema: string; ocurrido: number; datos: Dat
 export const TEMAS = [
   "carts/create", "carts/update", "checkouts/create", "checkouts/update", "orders/create", "orders/updated", "orders/paid", "orders/cancelled",
   "fulfillments/create", "fulfillments/update", "fulfillment_events/create", "customers/update", "customers/delete", "customers/redact",
+  "customers_email_marketing_consent/update", "customers_whats_app_marketing_consent/update",
 ] as const;
 
 // ---------- Lectura de los avisos ----------
@@ -55,9 +57,9 @@ const principal = (l: Linea[]) => {
 /** Con qué registros se relaciona un aviso. El servidor carga solo esos. */
 export function referencias(e: Evento) {
   const d = e.datos, familia = e.tema.split("/")[0];
-  const cliente = familia === "customers" ? (d.customer ?? d) : d.customer;
+  const cliente = familia.startsWith("customers") ? (d.customer ?? { ...d, id: d.customer_id ?? d.id }) : d.customer;
   return {
-    cliente: texto(cliente?.id), correo: correoDe(d.email ?? cliente?.email), telefono: telefonoDe(d.phone ?? cliente?.phone),
+    cliente: texto(cliente?.id), correo: correoDe(d.email ?? d.email_address ?? cliente?.email), telefono: telefonoDe(d.phone ?? d.phone_number ?? cliente?.phone),
     carrito: familia === "carts" ? texto(d.token ?? d.id) : familia === "checkouts" ? texto(d.cart_token) ?? (texto(d.token) && `checkout:${d.token}`) : texto(d.cart_token),
     checkout: familia === "checkouts" ? texto(d.token) : texto(d.checkout_token),
     pedido: familia === "orders" ? texto(d.id) : texto(d.order_id),
@@ -137,6 +139,10 @@ export function aplicar(t: Tienda, e: Evento, x: Extras): string[] {
     case "customers/update":
       persona(t, e, v, x, borradas, true);
       break;
+    case "customers_email_marketing_consent/update":
+    case "customers_whats_app_marketing_consent/update":
+      persona(t, e, e.ocurrido, x, borradas); // puede llegar antes que el checkout: se guarda igual
+      break;
     case "customers/delete":
     case "customers/redact": {
       const p = t.personas.find((y) => (r.cliente && y.externo === r.cliente) || (r.correo && y.correo === r.correo));
@@ -165,12 +171,12 @@ function despachar(t: Tienda, d: Datos, v: number) {
   f.pedido ??= texto(d.order_id);
   f.creado = fecha(d.created_at) ?? f.creado;
   if (cuando >= f.actualizado) {
+    f.anulado = ["cancelled", "error", "failure"].includes(d.status) || (cuando === f.actualizado && f.anulado);
     f.seguimiento = texto(d.tracking_number) ?? f.seguimiento;
     f.url = /^https:\/\//.test(d.tracking_url ?? "") ? texto(d.tracking_url) : f.url;
     f.empresa = texto(d.tracking_company) ?? f.empresa;
     f.actualizado = cuando;
   }
-  if (d.status === "cancelled") f.anulado = true;
   if (d.shipment_status) mover(f, { estado: String(d.shipment_status), cuando });
 }
 
@@ -190,12 +196,14 @@ function persona(t: Tienda, e: Evento, v: number, x: Extras, borradas: string[],
   const porTelefono = !r.cliente && !r.correo ? t.personas.find((p) => p.telefono === r.telefono) : undefined;
   let p = porCuenta ?? porCorreo ?? porTelefono;
   if (!p && soloExistente) return undefined;
-  if (!p) t.personas.push(p = { id: x.nuevoId(), nombre: SIN_NOMBRE, permisoCorreo: false, permisoWhatsapp: false, baja: false, reclamo: false, version: -1 });
+  if (!p) t.personas.push(p = { id: x.nuevoId(), nombre: SIN_NOMBRE, permisoCorreo: false, permisoWhatsapp: false, baja: false, reclamo: false, version: -1, correoDesde: 0, whatsappDesde: 0 });
 
   if (porCuenta && porCorreo && porCuenta !== porCorreo) { // era la misma persona: se juntan
     const otra = porCorreo;
     for (const y of [...t.carritos, ...t.pedidos, ...t.casos]) if (y.personaId === otra.id) y.personaId = p.id;
     p.baja ||= otra.baja;
+    if (otra.correoDesde > p.correoDesde) Object.assign(p, { permisoCorreo: otra.permisoCorreo, correoDesde: otra.correoDesde });
+    if (otra.whatsappDesde > p.whatsappDesde) Object.assign(p, { permisoWhatsapp: otra.permisoWhatsapp, whatsappDesde: otra.whatsappDesde });
     p.reclamo ||= otra.reclamo;
     p.telefono ??= otra.telefono;
     t.personas = t.personas.filter((y) => y !== otra);
@@ -208,14 +216,16 @@ function persona(t: Tienda, e: Evento, v: number, x: Extras, borradas: string[],
   if (partes[0] && (fresco || p.nombre === SIN_NOMBRE)) p.nombre = [partes[0].trim(), partes[1] && `${partes[1].trim()[0]}.`].filter(Boolean).join(" ");
   if (r.correo && (fresco || !p.correo)) p.correo = r.correo;
   if (r.telefono && (fresco || !p.telefono)) p.telefono = r.telefono;
-  if (fresco) {
-    // Sin una respuesta explícita no hay permiso.
-    if (c.email_marketing_consent) p.permisoCorreo = c.email_marketing_consent.state === "subscribed";
-    else if (typeof d.buyer_accepts_marketing === "boolean" && !r.cliente) p.permisoCorreo = d.buyer_accepts_marketing;
-    if (c.sms_marketing_consent) p.permisoWhatsapp = c.sms_marketing_consent.state === "subscribed";
-    else if (typeof d.buyer_accepts_sms_marketing === "boolean" && !r.cliente) p.permisoWhatsapp = d.buyer_accepts_sms_marketing;
-    p.version = cv;
-  }
+  if (fresco && !e.tema.startsWith("customers_")) p.version = cv;
+
+  // Permisos. Una respuesta explícita manda; la casilla del checkout solo suma, y vale desde que se marcó.
+  const explicito = (y: Datos | undefined) => y && { si: y.state === "subscribed", desde: fecha(y.consent_updated_at ?? y.updated_at) ?? v };
+  const correo = explicito(d.email_marketing_consent ?? c.email_marketing_consent), wa = explicito(d.whats_app_marketing_consent ?? c.whats_app_marketing_consent);
+  if (correo && correo.desde >= p.correoDesde) Object.assign(p, { permisoCorreo: correo.si, correoDesde: correo.desde });
+  const casilla = fecha(d.created_at) ?? v;
+  if (d.buyer_accepts_marketing === true && casilla > p.correoDesde) Object.assign(p, { permisoCorreo: true, correoDesde: casilla });
+  // El permiso de SMS no sirve para WhatsApp: son permisos distintos.
+  if (wa && wa.desde >= p.whatsappDesde) Object.assign(p, { permisoWhatsapp: wa.si, whatsappDesde: wa.desde });
   return p.id;
 }
 export const SIN_NOMBRE = "Sin nombre";
@@ -293,7 +303,7 @@ export function alertaPedido(p: Pedido, despachos: Despacho[], ahora: number): A
 
 // ---------- Seguimientos ----------
 /** Elige por dónde escribir. WhatsApp siempre exige permiso; el correo, solo para vender. */
-export function contacto(p: Persona, id: FlujoId): { canal: Canal; permiso: boolean; sinContacto: boolean } {
+export function contacto(p: Pick<Persona, "correo" | "telefono" | "permisoCorreo" | "permisoWhatsapp">, id: FlujoId): { canal: Canal; permiso: boolean; sinContacto: boolean } {
   const f = flujo(id), venta = f.tipo === "venta";
   const sirve = (c: Canal) => (c === "correo" ? !!p.correo && (!venta || p.permisoCorreo) : !!p.telefono && p.permisoWhatsapp);
   const otro: Canal = f.canal === "correo" ? "whatsapp" : "correo";
@@ -372,7 +382,7 @@ export interface Recorrido {
 export interface Vista { recorridos: Recorrido[]; anonimos: { carrito: number; checkout: number } }
 
 const MOVIMIENTO: Record<string, string> = {
-  label_printed: "El proveedor imprimió la etiqueta", label_purchased: "El proveedor compró el envío", confirmed: "El transportista recibió el aviso", in_transit: "En viaje",
+  label_printed: "El proveedor imprimió la etiqueta", label_purchased: "El proveedor compró el envío", confirmed: "El transportista recibió el aviso", carrier_picked_up: "El transportista retiró el paquete", in_transit: "En viaje",
   out_for_delivery: "Salió a reparto", attempted_delivery: "Intentaron entregar y no pudieron", ready_for_pickup: "Listo para retirar", delivered: "Entregado", failure: "Problema con el paquete", delayed: "El transportista avisó un atraso",
 };
 const decir = (m: Movimiento) => {

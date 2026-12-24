@@ -59,7 +59,9 @@ Lo que aprendimos y hay que recordar:
 - Shopify no avisa de un pago rechazado si aún no existe el pedido. Esa persona se ve como "checkout sin pagar". "Pago sin completar" se usa para pedidos hechos y no pagados, como una transferencia.
 - Los carritos llegan sin nombre ni contacto. Solo se sabrá quién es si deja sus datos en el chat (fase 4) o en el checkout.
 - La aduana se deduce del texto que manda el transportista. Hay que comprobarlo con envíos reales en la fase 6.
-- Los nombres de los campos de Shopify se deben confirmar con avisos reales en la fase 6.
+- Los campos se compararon con la documentación oficial de Shopify. Falta confirmarlos con avisos reales en la fase 6.
+- El permiso de WhatsApp es distinto al de SMS. Se activa en la configuración del checkout y Shopify lo guarda solo cuando la persona termina la compra. Por eso, a quien abandona por primera vez se le escribe por correo; por WhatsApp, a quien ya había aceptado o acepte en el chat.
+- Los avisos de compra no traen los permisos: llegan en avisos aparte.
 - Al conectar la tienda real se parte con una base limpia, sin personas inventadas.
 
 ## Fase 4. Agente que conversa
@@ -102,7 +104,7 @@ Lo que aprendimos y hay que recordar:
 | Garantía que se cumple | Fase 6 | El agente no la confirma ni la niega: pasa a una persona |
 | Plazo de entrega que se comunica | Fase 5 | 18 días hábiles, provisorio |
 | Plazos para avisar un atraso | Fase 5 | 2 días hábiles para despachar, 7 sin movimientos, 5 en aduana y 3 en reparto |
-| Texto del permiso en el checkout | Fase 6 | Debe nombrar WhatsApp. Sin ese permiso se usa solo el correo |
+| Activar el permiso de WhatsApp y de correo en el checkout | Fase 6, mejor antes | Sin permiso de WhatsApp se usa solo el correo |
 | Días de retracto | Fase 6 | Pasa a una persona |
 | Plan de Shopify | Fase 6 | Eventos simulados |
 | Proveedor y forma de seguimiento | Fase 6 | Eventos simulados |

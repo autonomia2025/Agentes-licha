@@ -24,7 +24,7 @@ for (const [nombre, abrir] of BASES) describe(`tienda en base ${nombre}`, () => 
       if (va) assert.deepEqual([va.etapa, va.nombre], [real, x.nombre], x.id);
       else assert.ok([null, "entregado", "cancelado", "checkout"].includes(real), `${x.id} ${real}`);
     }
-    const vivos = simular(N).filter((y) => !y.anonimo && y.eventos.some((e) => e.tema.startsWith("checkouts") && e.ocurrido <= T)).length;
+    const vivos = simular(N).filter((y) => !y.anonimo && y.eventos.some((e) => /^(checkouts|customers)/.test(e.tema) && e.ocurrido <= T)).length;
     assert.equal((await b.q("select count(*)::int as n from personas"))[0].n, vivos);
     assert.equal((await b.q("select count(*)::int as n from (select flujo, referencia from casos group by 1, 2 having count(*) > 1) x"))[0].n, 0);
     assert.deepEqual(await b.q("select externo, error from eventos where procesado is null or error is not null"), []);

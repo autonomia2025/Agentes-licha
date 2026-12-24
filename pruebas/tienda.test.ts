@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mensajeriaSimulada } from "../lib/conexiones.ts";
 import { CONFIG_INICIAL } from "../lib/datos.ts";
 import { evaluar, procesar } from "../lib/seguimientos.ts";
-import { avisos, azar, etapaReal, RELOJ_INICIAL as T, simular } from "../lib/tienda-simulada.ts";
-import { alertaPedido, aplicar, contacto, ETAPAS, etapaPedido, tiendaVacia, verDespacho, verTienda, type Evento, type Persona, type Tienda } from "../lib/tienda.ts";
+import { avisos, azar, daWhatsapp, etapaReal, RELOJ_INICIAL as T, seRetira, simular } from "../lib/tienda-simulada.ts";
+import { alertaPedido, aplicar, contacto, ETAPAS, etapaPedido, tiendaVacia, verDespacho, verTienda, type Evento, type Tienda } from "../lib/tienda.ts";
 
 const DIA = 86_400_000, HORA = 3_600_000;
 const conf = { ...CONFIG_INICIAL, grupoControl: 0 };
@@ -139,8 +139,22 @@ test("un paquete entregado no retrocede, aunque el transportista mande un movimi
   assert.equal(verDespacho({ ...f, movimientos: [f.movimientos[0], f.movimientos[2]] }).tramo, "aduana");
 });
 
+test("los permisos salen solo de donde Shopify los informa, y una baja no se revive", () => {
+  const evs = avisos(100);
+  for (const s of [1, 2, 3]) {
+    const t = armar(desordenar(evs, s));
+    for (const p of t.personas) {
+      const i = Number(p.correo!.match(/\d+/)![0]), compro = t.pedidos.some((o) => o.personaId === p.id);
+      assert.equal(p.permisoCorreo, i % 5 !== 3 && !(compro && seRetira(i)), p.correo);
+      assert.equal(p.permisoWhatsapp, daWhatsapp(i), p.correo);
+    }
+  }
+  const sms = armar([{ id: "1", tema: "checkouts/update", ocurrido: T, datos: { token: "a", email: "a@b.cl", phone: "912345678", buyer_accepts_sms_marketing: true, buyer_accepts_marketing: false } }]);
+  assert.deepEqual([sms.personas[0].permisoWhatsapp, sms.personas[0].permisoCorreo], [false, false]);
+});
+
 test("elige un canal permitido y nunca WhatsApp sin permiso", () => {
-  const p: Persona = { id: "1", nombre: "A", correo: "a@b.cl", telefono: "+569", permisoCorreo: true, permisoWhatsapp: false, baja: false, reclamo: false, version: 0 };
+  const p = { id: "1", nombre: "A", correo: "a@b.cl", telefono: "+569", permisoCorreo: true, permisoWhatsapp: false, baja: false, reclamo: false, version: 0 };
   assert.deepEqual(contacto(p, "checkout"), { canal: "correo", permiso: true, sinContacto: false });
   assert.equal(contacto({ ...p, permisoCorreo: false }, "checkout").permiso, false);
   assert.equal(contacto({ ...p, permisoCorreo: false }, "viaje").canal, "correo");

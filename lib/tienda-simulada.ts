@@ -32,6 +32,11 @@ export function etapaReal(h: Hitos, t: number): Etapa | null {
   return ya(h.carrito) ? "carrito" : null;
 }
 
+/** Quienes se dan de baja del correo una hora después de comprar. */
+export const seRetira = (i: number) => i % 9 === 2;
+/** Quienes compran suelen aceptar WhatsApp; de los que abandonan, solo quienes ya eran clientes. */
+export const daWhatsapp = (i: number) => (TIPOS[i % TIPOS.length] === "checkout" ? i % 3 === 0 : i % 4 !== 2);
+
 type Tipo = "anonimo" | "checkout" | "compra" | "transferencia" | "quieto" | "aduana" | "intento" | "proveedor" | "cancelado" | "dos_paquetes" | "anulado" | "sin_numero";
 const TIPOS: Tipo[] = ["checkout", "compra", "compra", "anonimo", "transferencia", "compra", "quieto", "compra", "intento", "compra", "checkout", "proveedor", "compra", "dos_paquetes", "aduana", "compra", "cancelado", "anulado", "compra", "sin_numero"];
 
@@ -58,10 +63,9 @@ function uno(i: number, base: number): RecorridoSimulado {
   const line_items = [{ sku, title: p.nombre, quantity: cantidad, price: `${p.precio}.00` }];
   const total_price = `${p.precio * cantidad}.00`;
   const email = `persona${i}@ejemplo.cl`, phone = `+5690000${String(1000 + i)}`;
-  const acepta = i % 5 !== 3, whatsapp = i % 4 !== 2;
+  const acepta = i % 5 !== 3, whatsapp = daWhatsapp(i);
   const customer = (t: number) => ({
-    id: cliente, first_name: nom, last_name: ape, email, phone, updated_at: iso(t),
-    email_marketing_consent: { state: acepta ? "subscribed" : "not_subscribed" }, sms_marketing_consent: { state: whatsapp ? "subscribed" : "not_subscribed" },
+    id: cliente, first_name: nom, last_name: ape, email, phone, updated_at: t % 2 ? null : iso(t), // Shopify aquí no informa los permisos
   });
 
   const eventos: Evento[] = [];
@@ -78,18 +82,22 @@ function uno(i: number, base: number): RecorridoSimulado {
   const checkout = (t: number, extra = {}) => ({ id, token, cart_token: carro, email, phone: null, line_items, total_price, buyer_accepts_marketing: acepta, buyer_accepts_sms_marketing: false, completed_at: null, created_at: iso(chk), updated_at: iso(t), customer: null, ...extra });
   emitir("checkouts/create", chk, checkout(chk));
   emitir("checkouts/update", chk + 2 * MIN, checkout(chk + 2 * MIN, { phone, customer: customer(chk + 2 * MIN) }));
-  if (tipo === "checkout") return fin();
+  // Shopify guarda el permiso de WhatsApp del checkout solo si la persona termina la compra. Antes, solo lo tiene quien ya era clienta.
+  const permisoWa = (t: number) => emitir("customers_whats_app_marketing_consent/update", t, { customer_id: cliente, phone_number: phone, whats_app_marketing_consent: { state: "subscribed", opt_in_level: "single_opt_in", updated_at: iso(t), collected_from: "other" } });
+  if (tipo === "checkout") { if (daWhatsapp(i)) permisoWa(chk + MIN); return fin(); }
 
   const hecho = h.pedido = chk + 5 * MIN;
   const transfer = tipo === "transferencia";
   const pagado = h.pagado = transfer ? (i % 40 === 4 ? undefined : hecho + 30 * HORA) : hecho;
   const pedido = (t: number, extra = {}) => ({
-    id: 70000 + i, name: `#${1100 + i}`, cart_token: carro, checkout_token: token, email, phone, line_items, total_price, financial_status: "pending", fulfillment_status: null,
+    id: 70000 + i, name: `#${1100 + i}`, cart_token: carro, checkout_token: token, email, phone, line_items, total_price, buyer_accepts_marketing: acepta, financial_status: "pending", fulfillment_status: null,
     cancelled_at: null, created_at: iso(hecho), processed_at: iso(hecho), updated_at: iso(t), customer: customer(t), ...extra,
   });
   const order_id = 70000 + i;
   emitir("checkouts/update", hecho, checkout(hecho, { phone, customer: customer(hecho), completed_at: iso(hecho) }));
   emitir("orders/create", hecho, pedido(hecho, transfer ? {} : { financial_status: "paid" }));
+  if (whatsapp) permisoWa(hecho + MIN);
+  if (seRetira(i)) emitir("customers_email_marketing_consent/update", hecho + HORA, { customer_id: cliente, email_address: email, email_marketing_consent: { state: "unsubscribed", opt_in_level: "single_opt_in", consent_updated_at: iso(hecho + HORA) } });
   if (pagado === undefined) return { ...fin(), id: String(order_id) };
   emitir("orders/paid", pagado, pedido(pagado, { financial_status: "paid" }));
   if (tipo === "cancelado") {
@@ -106,6 +114,7 @@ function uno(i: number, base: number): RecorridoSimulado {
     const evento = (t: number, status: string, message: string, city: string, country: string) =>
       emitir("fulfillment_events/create", t, { id: fid * 100 + e++, fulfillment_id: fid, order_id, status, message, city, country, happened_at: iso(t) }, Math.floor(r() * 20) * MIN);
     emitir("fulfillments/create", sale, ful(sale));
+    emitir("orders/updated", sale, pedido(sale, { financial_status: "paid" }));
     evento(sale + DIA, "in_transit", "Accepted by carrier", "Shenzhen", "China");
     if (opciones.corta === "viaje") return {};
     evento(sale + 4 * DIA, "in_transit", "Departed", "Shenzhen", "China");

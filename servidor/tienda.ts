@@ -15,7 +15,7 @@ export function firmaValida(cuerpo: Buffer | string, firma: string | null, secre
 
 const n = (x: Date | null) => (x ? +x : undefined);
 const f = (x?: number) => (x === undefined ? null : new Date(x));
-const personaDe = (r: Fila): Persona => ({ id: r.id, externo: r.externo ?? undefined, nombre: r.nombre, correo: r.correo ?? undefined, telefono: r.telefono ?? undefined, permisoCorreo: r.permiso_correo, permisoWhatsapp: r.permiso_whatsapp, baja: r.baja, reclamo: r.reclamo, version: +r.version });
+const personaDe = (r: Fila): Persona => ({ id: r.id, externo: r.externo ?? undefined, nombre: r.nombre, correo: r.correo ?? undefined, telefono: r.telefono ?? undefined, permisoCorreo: r.permiso_correo, permisoWhatsapp: r.permiso_whatsapp, baja: r.baja, reclamo: r.reclamo, version: +r.version, correoDesde: +r.correo_desde, whatsappDesde: +r.whatsapp_desde });
 const carritoDe = (r: Fila): Carrito => ({ id: r.externo, checkout: r.checkout ?? undefined, personaId: r.persona_id ?? undefined, enCheckout: r.en_checkout, comprado: r.comprado, productos: r.productos, total: Number(r.total), creado: +r.creado, actualizado: +r.actualizado });
 const pedidoDe = (r: Fila): Pedido => ({ id: r.externo, numero: r.numero, personaId: r.persona_id ?? undefined, carrito: r.carrito ?? undefined, checkout: r.checkout ?? undefined, pago: r.pago, pagado: n(r.pagado), cancelado: n(r.cancelado), parcial: r.parcial, productos: r.productos, total: Number(r.total), creado: +r.creado, actualizado: +r.actualizado });
 const despachoDe = (r: Fila): Despacho => ({ id: r.externo, pedido: r.pedido ?? undefined, anulado: r.anulado, seguimiento: r.seguimiento ?? undefined, url: r.url ?? undefined, empresa: r.empresa ?? undefined, creado: +r.creado, actualizado: +r.actualizado, movimientos: r.movimientos });
@@ -44,9 +44,9 @@ async function cargar(q: Consulta, e: Evento): Promise<Tienda> {
 async function guardar(q: Consulta, antes: Tienda, t: Tienda, borradas: string[]) {
   // Solo escribe lo que cambió.
   const cambio = <T extends { id: string }>(a: T[], b: T[]) => { const m = new Map(a.map((x) => [x.id, JSON.stringify(x)])); return b.filter((x) => m.get(x.id) !== JSON.stringify(x)); };
-  for (const p of cambio(antes.personas, t.personas)) await q(`insert into personas (id, externo, nombre, correo, telefono, permiso_correo, permiso_whatsapp, baja, reclamo, version) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-    on conflict (id) do update set externo = excluded.externo, nombre = excluded.nombre, correo = excluded.correo, telefono = excluded.telefono, permiso_correo = excluded.permiso_correo, permiso_whatsapp = excluded.permiso_whatsapp, baja = excluded.baja, reclamo = excluded.reclamo, version = excluded.version`,
-    [p.id, p.externo ?? null, p.nombre, p.correo ?? null, p.telefono ?? null, p.permisoCorreo, p.permisoWhatsapp, p.baja, p.reclamo, f(p.version)]);
+  for (const p of cambio(antes.personas, t.personas)) await q(`insert into personas (id, externo, nombre, correo, telefono, permiso_correo, permiso_whatsapp, baja, reclamo, version, correo_desde, whatsapp_desde) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+    on conflict (id) do update set externo = excluded.externo, nombre = excluded.nombre, correo = excluded.correo, telefono = excluded.telefono, permiso_correo = excluded.permiso_correo, permiso_whatsapp = excluded.permiso_whatsapp, baja = excluded.baja, reclamo = excluded.reclamo, version = excluded.version, correo_desde = excluded.correo_desde, whatsapp_desde = excluded.whatsapp_desde`,
+    [p.id, p.externo ?? null, p.nombre, p.correo ?? null, p.telefono ?? null, p.permisoCorreo, p.permisoWhatsapp, p.baja, p.reclamo, f(p.version), f(p.correoDesde), f(p.whatsappDesde)]);
   for (const c of cambio(antes.carritos, t.carritos)) await q(`insert into carritos (externo, checkout, persona_id, en_checkout, comprado, productos, total, creado, actualizado) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
     on conflict (externo) do update set checkout = excluded.checkout, persona_id = excluded.persona_id, en_checkout = excluded.en_checkout, comprado = excluded.comprado, productos = excluded.productos, total = excluded.total, creado = excluded.creado, actualizado = excluded.actualizado`,
     [c.id, c.checkout ?? null, c.personaId ?? null, c.enCheckout, c.comprado, JSON.stringify(c.productos), c.total, f(c.creado), f(c.actualizado)]);

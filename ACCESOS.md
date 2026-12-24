@@ -28,4 +28,4 @@ No hay que entregar claves todavía, pero estos trámites dependen de terceros:
 | Portafolio de Meta del negocio y número de WhatsApp | Meta puede pedir verificaciones. Kapso se conecta sobre [esa cuenta](https://docs.kapso.ai/docs/getting-started/connect-whatsapp) |
 | Plantillas de WhatsApp | Meta revisa cada una y puede tardar [hasta 24 horas](https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/template-review/), o rechazarla |
 | Plan de Shopify | Leer checkouts abandonados exige [acceso a datos protegidos](https://shopify.dev/changelog/posts/abandonedcheckouturl-now-requires-level-2-protected-customer-data-access) y plan Grow o superior |
-| Casilla de permiso en el checkout | Sin permiso no se puede recuperar a nadie. Mientras antes se active, más contactos habrá |
+| Permisos de correo y WhatsApp en el checkout | Son [dos opciones distintas](https://changelog.shopify.com/posts/collect-whatsapp-marketing-consent-at-checkout) en Shopify, Configuración, Checkout. Sin permiso no se puede recuperar a nadie. Mientras antes se activen, más contactos habrá |
