@@ -4,6 +4,8 @@ Agente de ventas y atención para **una** tienda online: un panel privado para e
 
 **Estado:** prototipo navegable. La tienda, los clientes y las cifras son ficticios. Todavía no hay conexión con Shopify, WhatsApp ni un modelo de lenguaje: el chat responde con reglas simples.
 
+El camino completo está en [PLAN.md](PLAN.md).
+
 ## Usarlo
 
 ```bash
