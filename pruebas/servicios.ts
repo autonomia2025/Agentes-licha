@@ -38,7 +38,7 @@ export async function abrirServicios(base: number) {
   const llamadas: Llamada[] = [], tienda = tiendaReal(base);
   const permisos = ["read_orders", "read_customers", "read_products", "read_inventory", "read_fulfillments", "write_orders", "write_discounts"];
   const s = {
-    llamadas, tienda, permisos, avisos: [] as Nodo[], cancelados: [] as string[], codigos: [] as string[],
+    llamadas, tienda, permisos, avisos: [] as Nodo[], cancelados: [] as string[], plantillas: [] as Nodo[], codigos: [] as string[],
     /** Respuestas de la IA, en orden. Sin ninguna, contesta un saludo. */
     ia: [] as (Nodo | ((c: Nodo) => Nodo))[], limite: 20 as number | null, recibidos: {} as Record<string, Nodo>,
     /** Para simular fallas: si devuelve algo, esa es la respuesta. */
@@ -74,6 +74,13 @@ export async function abrirServicios(base: number) {
     if (x.ruta === "/correo/emails") return { datos: { id: `m${llamadas.length}` } };
     if (x.ruta.startsWith("/correo/emails/receiving/")) return s.recibidos[x.ruta.split("/").at(-1)!] ? { datos: s.recibidos[x.ruta.split("/").at(-1)!] } : { estado: 404, datos: { message: "no está" } };
     if (/^\/kapso\/\d+\/messages$/.test(x.ruta)) return { datos: { messages: [{ id: `wamid.${llamadas.length}` }] } };
+    if (x.ruta === "/numeros/111") return { datos: { data: { phone_number_id: "111", business_account_id: "222" } } };
+    if (x.ruta.startsWith("/kapso/222/message_templates")) {
+      if (x.metodo === "GET") { const i = Number(new URL(x.ruta, "http://x").searchParams.get("after") ?? 0), l = s.plantillas.slice(i, i + 100); return { datos: { data: l, paging: { cursors: { after: String(i + 100) } } } }; }
+      if (s.plantillas.some((p) => p.name === x.cuerpo.name)) return { estado: 400, datos: { error: { message: "ya existe" } } };
+      s.plantillas.push({ name: x.cuerpo.name, status: "PENDING" });
+      return { datos: { id: "1", status: "PENDING", category: x.cuerpo.category } };
+    }
     if (x.ruta.startsWith("/kapso/")) return { datos: { display_phone_number: "+56 9 0000 0000", verified_name: "Prueba", quality_rating: "GREEN" } };
     return { estado: 404, datos: {} };
   };

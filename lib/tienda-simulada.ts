@@ -78,7 +78,7 @@ function uno(i: number, base: number): RecorridoSimulado {
 
   // Primero deja solo el correo; Shopify agrega la cuenta de cliente después.
   const chk = h.checkout = inicio + 3 * MIN;
-  const checkout = (t: number, extra = {}) => ({ id, token, cart_token: carro, email, phone: null, line_items, total_price, buyer_accepts_marketing: acepta, buyer_accepts_sms_marketing: false, completed_at: null, created_at: iso(chk), updated_at: iso(t), customer: null, ...extra });
+  const checkout = (t: number, extra = {}) => ({ id, token, cart_token: carro, email, phone: null, line_items, total_price, abandoned_checkout_url: `https://tienda.ejemplo/retomar/${id}`, buyer_accepts_marketing: acepta, buyer_accepts_sms_marketing: false, completed_at: null, created_at: iso(chk), updated_at: iso(t), customer: null, ...extra });
   emitir("checkouts/create", chk, checkout(chk));
   emitir("checkouts/update", chk + 2 * MIN, checkout(chk + 2 * MIN, { phone, customer: customer(chk + 2 * MIN) }));
   // Shopify guarda el permiso de WhatsApp del checkout solo si la persona termina la compra. Antes, solo lo tiene quien ya era clienta.

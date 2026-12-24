@@ -1,7 +1,7 @@
 // Guarda y hace avanzar los seguimientos. Las decisiones siguen en lib/seguimientos.ts.
 import { mensajeriaSimulada, type Envio } from "../lib/conexiones.ts";
 import { CONFIG_INICIAL } from "../lib/datos.ts";
-import { enviarAhora, flujo, procesar, type Caso, type FlujoId } from "../lib/seguimientos.ts";
+import { enviarAhora, flujo, procesar, SIEMPRE, type Caso, type FlujoId } from "../lib/seguimientos.ts";
 import type { Config } from "../lib/tipos.ts";
 import { contacto } from "../lib/tienda.ts";
 import { CANDADO } from "./candado.ts";
@@ -28,11 +28,12 @@ export async function guardarConfig(b: Base, quien: string, cambio: Partial<Conf
     await q(CANDADO);
     const { config } = await leerAjustes(q);
     await q("insert into ajustes (config) values ($1) on conflict (id) do update set config = excluded.config", [JSON.stringify({ ...config, ...cambio })]);
-    await q("insert into registro (quien, accion, detalle) values ($1, 'Cambió los límites del agente', $2)", [quien, JSON.stringify(cambio)]);
+    await q("insert into registro (quien, accion, detalle) values ($1, 'Cambió los límites del agente', $2)", [quien, JSON.stringify(cambio).slice(0, 2000)]);
   });
 }
 
 export async function alternarFlujo(b: Base, quien: string, id: FlujoId): Promise<void> {
+  if (SIEMPRE.includes(id)) return;
   await b.tx(async (q) => {
     await q(CANDADO);
     const { config, apagados } = await leerAjustes(q);
@@ -44,7 +45,7 @@ export async function alternarFlujo(b: Base, quien: string, id: FlujoId): Promis
 }
 
 export async function leerCasos(q: Consulta, ahora: number): Promise<Caso[]> {
-  const casos = await q(`select c.*, p.nombre, p.baja, p.reclamo, p.correo, p.telefono, p.permiso_correo, p.permiso_whatsapp
+  const casos = await q(`select c.*, p.nombre, p.baja, p.reclamo, p.correo, p.telefono, p.permiso_correo, p.permiso_whatsapp, p.correo_desde
     from casos c join personas p on p.id = c.persona_id where c.inicio > $1 order by c.inicio desc, c.id`, [desde(ahora)]);
   // 'vencido' y 'fallido' cuentan como paso usado: ante la duda, no se vuelve a escribir.
   const envios = await q("select m.caso_id, m.paso, m.cuando from mensajes m join casos c on c.id = m.caso_id where c.inicio > $1 order by m.paso", [desde(ahora)]);
@@ -52,7 +53,7 @@ export async function leerCasos(q: Consulta, ahora: number): Promise<Caso[]> {
   return casos.map((c) => ({
     id: c.id, persona: c.nombre, personaId: c.persona_id, flujo: c.flujo, productoId: c.producto, inicio: +c.inicio, referencia: c.referencia, cerrado: c.cerrado ?? undefined,
     enviados: (de.get(c.id) ?? []).map((e) => ({ paso: e.paso, cuando: +e.cuando })),
-    ...contacto({ correo: c.correo, telefono: c.telefono, permisoCorreo: c.permiso_correo, permisoWhatsapp: c.permiso_whatsapp }, c.flujo),
+    ...contacto({ correo: c.correo, telefono: c.telefono, permisoCorreo: c.permiso_correo, permisoWhatsapp: c.permiso_whatsapp, correoDesde: +c.correo_desde }, c.flujo, c.referencia ?? ""),
     buscaPrecio: c.busca_precio, compro: c.compro, respondio: c.respondio, pausado: c.pausado, reclamo: c.reclamo, baja: c.baja,
   }));
 }

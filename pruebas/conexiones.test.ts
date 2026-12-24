@@ -5,8 +5,8 @@ import { armarCorreo, asuntoDe, esAutomatico, sinCitas } from "../lib/correo.ts"
 import { CONFIG_INICIAL, PRODUCTOS } from "../lib/datos.ts";
 import { HERRAMIENTAS } from "../lib/herramientas.ts";
 import { cerebroIA, DEFINICIONES, instrucciones, type MensajeIA, type PedidoIA } from "../lib/ia.ts";
-import { comoPlantilla, PLANTILLAS } from "../lib/plantillas.ts";
-import { FLUJOS, type Caso } from "../lib/seguimientos.ts";
+import { comoPlantilla, plantillasDe, redactar } from "../lib/plantillas.ts";
+import { FLUJOS, pasosDe } from "../lib/seguimientos.ts";
 import { checkoutAEvento, conCatalogo, pedidoAEventos, productoACatalogo } from "../lib/shopify.ts";
 import { aplicar, tiendaVacia } from "../lib/tienda.ts";
 import { tiendaReal } from "./servicios.ts";
@@ -14,25 +14,30 @@ import { tiendaReal } from "./servicios.ts";
 const T = Date.UTC(2027, 0, 12, 14);
 
 describe("plantillas de WhatsApp", () => {
+  const suyo = { ...CONFIG_INICIAL, descuentoMax: 10, planes: { checkout: [{ espera: { horas: 3 }, texto: "Hola {nombre}, soy {vendedora} de {tienda}. Te quedó {producto} (sin pagar). Te ayudo?" }] } };
   test("todo mensaje posible calza con su plantilla y recupera los mismos datos", () => {
-    const config = { ...CONFIG_INICIAL, descuentoMax: 10 };
-    for (const f of FLUJOS) for (const [paso, p] of f.pasos.entries()) for (const productoId of PRODUCTOS.map((x) => x.id)) for (const persona of ["Ana María Pérez", "Sin nombre"]) for (const buscaPrecio of [true, false]) {
-      const texto = p.texto({ id: "", persona, flujo: f.id, productoId, inicio: 0, enviados: [], permiso: true, buscaPrecio } as Caso, config);
-      const r = comoPlantilla(f.id, paso, texto);
+    for (const config of [{ ...CONFIG_INICIAL, descuentoMax: 10 }, suyo]) for (const f of FLUJOS) for (const paso of pasosDe(f.id, config).keys()) for (const productoId of PRODUCTOS.map((x) => x.id)) for (const persona of ["Ana María Pérez", "Sin nombre"]) for (const buscaPrecio of [true, false]) {
+      const texto = redactar({ persona, flujo: f.id, productoId, buscaPrecio }, paso, config)!;
+      assert.doesNotMatch(texto, /[{}]|undefined/);
+      const r = comoPlantilla(plantillasDe(config, f.id), f.id, paso, texto);
       assert.ok(r, `${f.id} ${paso}: ${texto}`);
-      const armado = r.plantilla.texto.replace(/\{\{(\d)\}\}/g, (_, n) => r.datos[n - 1]);
+      const armado = r.plantilla.texto.replace(/\{\{(\w+)\}\}/g, (_, n) => r.datos[n]);
       if (persona !== "Sin nombre") assert.equal(armado, texto);
-      assert.equal(r.datos.length, new Set(r.plantilla.texto.match(/\{\{\d\}\}/g)).size);
+      assert.deepEqual(Object.keys(r.datos).sort(), [...r.plantilla.datos].sort());
+      assert.ok(Object.values(r.datos).every(Boolean));
     }
   });
   test("los nombres son válidos y únicos, y ninguna empieza o termina con un dato", () => {
-    assert.equal(new Set(PLANTILLAS.map((p) => p.nombre)).size, PLANTILLAS.length);
-    for (const p of PLANTILLAS) {
+    const l = plantillasDe(suyo);
+    assert.equal(new Set(l.map((p) => p.nombre)).size, l.length);
+    for (const p of l) {
       assert.match(p.nombre, /^[a-z0-9_]{1,64}$/);
       assert.doesNotMatch(p.texto, /^\{\{|\}\}$/, p.nombre);
-      assert.equal(p.ejemplo.length, new Set(p.texto.match(/\{\{\d\}\}/g)).size, p.nombre);
+      assert.deepEqual(Object.keys(p.ejemplo).sort(), [...p.datos].sort(), p.nombre);
+      assert.ok(p.texto.length <= 1024 && (!p.boton || p.boton.length <= 25), p.nombre);
     }
-    assert.equal(comoPlantilla("checkout", 0, "Un texto cualquiera"), null);
+    assert.equal(comoPlantilla(l, "checkout", 0, "Un texto cualquiera"), null);
+    assert.ok(plantillasDe(CONFIG_INICIAL).every((p) => l.some((q) => q.nombre === p.nombre)), "las de fábrica quedan de respaldo");
   });
 });
 
@@ -91,7 +96,7 @@ describe("cerebro de IA", () => {
   const leer = (c: Conversacion, x = {}) => ({ conv: c, entrada: "", tono: "cercano" as const, config: CONFIG_INICIAL, saber: [], ...x });
   test("ofrece justo las herramientas que existen y no cuenta costos", () => {
     assert.deepEqual(DEFINICIONES.map((d) => d.function.name).sort(), Object.keys(HERRAMIENTAS).sort());
-    const t = instrucciones({ conv: conv("hola"), tono: "cercano" });
+    const t = instrucciones({ conv: conv("hola"), tono: "cercano", config: CONFIG_INICIAL });
     for (const p of PRODUCTOS) if (p.costo) assert.ok(!t.includes(String(p.costo)) && !t.includes(p.costo.toLocaleString("es-CL")), p.id);
   });
   test("un dato mal escrito vuelve como error y la IA sigue; si no para, se corta", async () => {

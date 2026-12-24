@@ -1,6 +1,6 @@
 // Todo lo que el agente puede hacer. Cada herramienta revisa los datos y pasa por lib/politicas.ts:
 // da lo mismo qué diga el cliente o qué invente la IA, aquí se decide con hechos.
-import type { Conversacion, Efecto, Ficha, Mundo, NuevaSolicitud, PasoAgente } from "./agente.ts";
+import type { Conversacion, Efecto, Ficha, Freno, Mundo, NuevaSolicitud, PasoAgente } from "./agente.ts";
 import { hay, pesos, producto, PRODUCTOS } from "./datos.ts";
 import { consultar, limpiar, nombrados } from "./negocio.ts";
 import { decidir, descuentoPosible } from "./politicas.ts";
@@ -74,6 +74,16 @@ async function suyo(m: Mesa, numero?: string): Promise<Ficha | Resultado> {
   if (!m.conv.pedidos.includes(f.numero)) m.conv.pedidos.push(f.numero);
   return f;
 }
+/** Qué hacer con cada freno. Es el método de venta: va aquí para que se cumpla igual con cualquier modelo de IA. */
+const COMO_RESPONDER: Record<Freno, string> = {
+  precio: "Primero cuenta por qué vale la pena, solo con lo que dice buscar_productos. Si igual le pesa el precio, usa ofrecer_descuento.",
+  envio: "Usa consultar_tienda y dile el costo y el plazo reales, sin achicarlos. Después cuéntale que le avisas en cada paso.",
+  confianza: "Dile que es normal dudar de una tienda nueva. Usa consultar_tienda para contarle lo que de verdad la respalda. No inventes reseñas, clientas ni garantías.",
+  pago: "Pregunta qué le pasó al pagar y usa consultar_tienda para las formas de pago. Si está lista, mándale el enlace con enlace_pago.",
+  producto: "Pregunta para qué lo quiere y responde con buscar_productos. Si otro le sirve más, díselo aunque sea más barato.",
+  tiempo: "No la apures. Pregunta una sola vez qué le falta para decidirse y ofrécele dejarle el enlace.",
+  otro: "Pregunta un poco más, una sola vez, y ayúdala con lo que cuente.",
+};
 const esFicha = (x: Ficha | Resultado): x is Ficha => "resumen" in x;
 
 export const HERRAMIENTAS = {
@@ -89,7 +99,7 @@ export const HERRAMIENTAS = {
         .filter((p) => p.precio <= tope).sort((a, b) => Number(hay(b)) - Number(hay(a))).slice(0, 5);
       if (!lista.length) return no("No hay productos así en el catálogo.");
       paso(m, "Consultó precio y stock");
-      return si(lista.map((p) => `${p.nombre} (${p.id}): ${p.detalle || "sin más información: no describas para qué sirve"}. ${pesos(p.precio)}. ${!hay(p) ? "Agotado" : p.stock !== null && p.stock < 10 ? `Quedan ${p.stock}` : "Disponible"}.`).join("\n"), { productos: lista.map((p) => p.id) });
+      return si(lista.map((p) => `${p.nombre} (${p.id}): ${p.detalle || "sin más información: no describas para qué sirve"}. ${p.vende ? `Por qué conviene: ${p.vende.replace(/\.$/, "")}. ` : ""}${pesos(p.precio)}. ${!hay(p) ? "Agotado" : p.stock !== null && p.stock < 10 ? `Quedan ${p.stock}` : "Disponible"}.`).join("\n"), { productos: lista.map((p) => p.id) });
     },
   },
   consultar_tienda: {
@@ -127,9 +137,52 @@ export const HERRAMIENTAS = {
       return si(`Agregado: ${p.nombre}${op ? `, ${op.detalle}` : ""}, a ${pesos(precioCon(p, m.conv.descuentos[p.id]))}.`, { productos: [p.id] });
     },
   },
+  enlace_producto: {
+    para: "Mandar el enlace de la página de un producto, cuando quiere verlo, ver fotos o leer más.", campos: { producto: true },
+    usar(m, d) {
+      const p = hallar(d.producto);
+      if (!p) return no("Ese producto no existe.");
+      const url = m.mundo.enlaceProducto?.(p.id);
+      if (!url) return no("No hay enlace de ese producto. Dile que lo busque por su nombre en la tienda.");
+      paso(m, `Mandó el enlace de ${p.nombre}`);
+      return si(`${p.nombre}: ${url}`, { productos: [p.id] });
+    },
+  },
+  anotar_freno: {
+    para: "Apenas notes por qué no se decide a comprar: precio, envio, confianza, pago, producto, tiempo u otro. Te dice cómo ayudarla.", campos: { motivo: true, detalle: false },
+    usar(m, d) {
+      const motivo = (Object.hasOwn(COMO_RESPONDER, limpiar(d.motivo)) ? limpiar(d.motivo) : "otro") as Freno;
+      m.conv.freno = { motivo, ...(d.detalle && { detalle: d.detalle.slice(0, 90) }) };
+      if (motivo === "precio" && !m.conv.buscaPrecio) { m.conv.buscaPrecio = true; if (m.conv.carrito.length) avisarContacto(m); }
+      paso(m, `Entendió qué la frena: ${{ precio: "el precio", envio: "el envío", confianza: "no conoce la tienda", pago: "el pago", producto: "no sabe si le sirve", tiempo: "lo quiere pensar", otro: "otro motivo" }[motivo]}`);
+      return si(COMO_RESPONDER[motivo]);
+    },
+  },
+  sugerir_complemento: {
+    para: "Cuando ya decidió qué llevar: dice qué otra cosa combina con su carrito. Ofrécela una sola vez.", campos: {},
+    usar(m) {
+      const c = m.conv, x = decidir("buscar_producto", {}, m.mundo.config);
+      if (x.resultado === "rechazar" || c.reclamo) return no("Ahora no ofrezcas nada más.");
+      const ids = c.carrito.map((i) => i.id);
+      const p = ids.map((id) => producto(id).combina).filter((id): id is string => !!id).map(producto).find((q) => q.precio > 0 && hay(q) && !ids.includes(q.id) && !c.sugeridos?.includes(q.id));
+      if (!p) return no("No hay nada que ofrecer además. Sigue con el pago.");
+      c.sugeridos = [...(c.sugeridos ?? []), p.id];
+      paso(m, `Propuso algo que combina: ${p.nombre}`);
+      return si(`Con lo que lleva combina ${p.nombre} (${p.id}), a ${pesos(p.precio)}.`, { productos: [p.id] });
+    },
+  },
   enlace_pago: {
-    para: "Entregar el enlace para pagar lo que hay en el carrito, cuando el cliente ya decidió.", campos: {},
+    para: "Mandar el enlace para pagar: lo que hay en el carrito, o la compra que dejó a medias.", campos: {},
     async usar(m) {
+      const p = m.conv.pendiente;
+      // Si se le ofreció una rebaja, su enlace antiguo no la trae: se arma uno nuevo con el descuento.
+      if (!m.conv.carrito.length && p?.lineas.some((l) => m.conv.descuentos[l.id])) {
+        const pide = p.lineas.map((l) => producto(l.id)).find((q) => q.antes);
+        if (pide) return no(`Para aplicar la rebaja, agrega ${pide.nombre} al carrito y pregunta su opción.`);
+        for (const l of p.lineas) poner(m.conv, l.id, undefined, l.n);
+        m.efectos.push(avisarCarrito(m.conv, m.mundo.ahora));
+      }
+      if (!m.conv.carrito.length && m.conv.pendiente?.enlace) { paso(m, "Mandó el enlace para retomar su compra"); return si(`Enlace para pagar lo que dejó a medias: ${m.conv.pendiente.enlace}`); }
       if (!m.conv.carrito.length) return no("El carrito está vacío. Primero agrega lo que quiere.");
       const url = await m.mundo.enlacePago?.(m.conv);
       if (!url) return no("No hay enlace para pagar. Dile que termine su compra en la página del producto.");

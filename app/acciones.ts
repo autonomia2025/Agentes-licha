@@ -1,9 +1,10 @@
 "use server";
 // Lo que el navegador puede pedir. Cada función revisa la sesión, el permiso y los datos: nada de afuera es de confiar.
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import type { Respuesta } from "../lib/panel.ts";
-import { FLUJOS } from "../lib/seguimientos.ts";
+import { FLUJOS, SIEMPRE } from "../lib/seguimientos.ts";
 import { revisarConfig } from "../lib/validar.ts";
 import * as acceso from "../servidor/acceso.ts";
 import { alimentarSimulacion, procesarAvisos, tomarAlerta } from "../servidor/tienda.ts";
@@ -17,10 +18,12 @@ import { entregaPara } from "../servidor/canales.ts";
 import { comprobar as probar } from "../servidor/comprobar.ts";
 import { marcarHecha } from "../servidor/gestiones.ts";
 import { cerebroPara } from "../servidor/ia.ts";
-import { anotarPrueba, encender, leerConexiones } from "../servidor/puertas.ts";
+import { abierta, anotarPrueba, encender, leerConexiones } from "../servidor/puertas.ts";
 import { cerebroSimulado } from "../lib/cerebro-simulado.ts";
 import { esPuerta } from "../lib/conexiones.ts";
 import { ErrorServicio } from "../servidor/pedir.ts";
+import { ponerPlantillas } from "../servidor/plantillas.ts";
+import type { Base } from "../servidor/base.ts";
 import * as primera from "../servidor/instalar.ts";
 import { compararYAnotar, traerTienda } from "../servidor/shopify.ts";
 import { borrarToken, exigir, guardarToken, leerToken, origen, usuarioActual } from "../servidor/sesion.ts";
@@ -28,6 +31,12 @@ import { borrarToken, exigir, guardarToken, leerToken, origen, usuarioActual } f
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const TIPOS_ALERTA: string[] = ["vencido", "entrega", "problema", "proveedor", "sin_numero", "quieto", "aduana", "reparto", "por_vencer"];
 const texto = (x: unknown) => (typeof x === "string" ? x : "");
+
+/** Se hace después de responder: puede tardar y el dueño no tiene por qué esperar. */
+const mandarPlantillas = (b: Base) => after(async () => {
+  const c = await leerConexiones(b.q);
+  if (abierta(c, "whatsapp")) await ponerPlantillas(b, Date.now()).then((r) => r.fallas.forEach((f) => console.error("Plantilla:", f)), (e) => console.error("Plantillas:", e instanceof Error ? e.message : e));
+});
 
 async function responder(rol: acceso.Rol | undefined, hacer: (u: acceso.Usuario) => Promise<Omit<Respuesta, "datos"> | void>): Promise<Respuesta> {
   const u = await usuarioActual();
@@ -134,9 +143,11 @@ export async function olvidar(id: string) {
 export async function informar(tema: string, dicho: string) {
   return responder("dueno", async (u) => {
     const b = await base();
-    if (!FICHA.informacion.some((d) => d.tema === texto(tema))) return { error: "Ese tema no existe." };
+    const [que, id] = texto(tema).split(":"), deProducto = ["vende", "combina"].includes(que) && FICHA.productos.some((p) => p.id === id);
+    if (!deProducto && !FICHA.informacion.some((d) => d.tema === texto(tema))) return { error: "Ese tema no existe." };
+    if (que === "combina" && texto(dicho) && (texto(dicho) === id || !FICHA.productos.some((p) => p.id === texto(dicho)))) return { error: "Ese producto no existe." };
     await guardarInformado(b, u.correo, tema, texto(dicho));
-    return { hecho: texto(dicho).trim() ? "Guardado. El agente ya lo sabe." : "El agente volverá a preguntarte por esto." };
+    return { hecho: deProducto || texto(dicho).trim() ? "Guardado. El agente ya lo sabe." : "El agente volverá a preguntarte por esto." };
   });
 }
 
@@ -153,6 +164,7 @@ export async function flujo(id: string) {
   return responder("dueno", async (u) => {
     const f = FLUJOS.find((x) => x.id === id);
     if (!f) return { error: "Ese seguimiento no existe." };
+    if (SIEMPRE.includes(f.id)) return { error: "A quien dejó su carrito se le escribe siempre. Puedes cambiar cuándo y qué dice." };
     await seg.alternarFlujo(await base(), u.correo, f.id);
   });
 }
@@ -164,7 +176,10 @@ export async function config(cambio: unknown) {
     // En una emergencia cualquiera del equipo puede detener al agente; todo lo demás es del dueño.
     const soloPausa = Object.keys(c).length === 1 && c.activo === false;
     if (u.rol !== "dueno" && !soloPausa) return { error: "Solo el dueño puede cambiar los límites." };
-    await seg.guardarConfig(await base(), u.correo, c);
+    const b = await base();
+    await seg.guardarConfig(b, u.correo, c);
+    // Un texto nuevo de WhatsApp hay que mandarlo a aprobar. Mientras, se usa el de fábrica.
+    if (c.planes) mandarPlantillas(b);
   });
 }
 
@@ -194,7 +209,8 @@ export async function cambiarAcceso(id: string, activo: boolean) {
 export async function conexion(id: string, si: boolean) {
   return responder("dueno", async (u) => {
     if (!esPuerta(id) || typeof si !== "boolean") return { error: "Esa conexión no existe." };
-    const error = await encender(await base(), u.correo, id, si, probar, Date.now());
+    const b = await base(), error = await encender(b, u.correo, id, si, probar, Date.now());
+    if (!error && si && id === "whatsapp") mandarPlantillas(b);
     return error ? { error } : { hecho: si ? "Encendida" : "Apagada. Ya no actúa." };
   });
 }
@@ -204,6 +220,12 @@ export async function comprobar(id: string) {
     const r = await probar(id);
     await anotarPrueba(await base(), id, r.ok, r.nota);
     return r.ok ? { hecho: "Funciona" } : { error: r.nota };
+  });
+}
+export async function plantillas() {
+  return responder("dueno", async () => {
+    const r = await ponerPlantillas(await base(), Date.now()), n = Object.values(r.estados), van = n.filter((e) => e === "aprobada").length;
+    return r.fallas.length ? { error: `No se pudieron mandar ${r.fallas.length} mensajes. ${r.fallas[0]}` } : { hecho: `${van} de ${n.length} mensajes aprobados por Meta.` };
   });
 }
 export async function traer() { return responder("dueno", async () => ({ hecho: (await traerTienda(await base(), 60)).nota })); }

@@ -1,7 +1,8 @@
 "use client";
 import { Check, X } from "lucide-react";
 import { useState } from "react";
-import { FICHA, HABILIDADES, PRODUCTOS } from "../lib/datos.ts";
+import { FRENOS, type Freno } from "../lib/agente.ts";
+import { FICHA, HABILIDADES, PRODUCTOS, TIENDA } from "../lib/datos.ts";
 import { descuentoPosible, margenTras } from "../lib/politicas.ts";
 import type { Autonomia, Tono } from "../lib/tipos.ts";
 import { Conexiones } from "./Conexiones.tsx";
@@ -10,7 +11,8 @@ import { useEstado } from "./estado.tsx";
 import { Interruptor, Segmento } from "./piezas.tsx";
 
 export function Mejoras() {
-  const { mejoras, aplicarMejora, avisar } = useEstado();
+  const { mejoras, aplicarMejora, avisar, chats } = useEstado();
+  const frenos = (Object.keys(FRENOS) as Freno[]).map((k) => ({ k, l: chats.filter((c) => c.freno?.motivo === k) })).filter((x) => x.l.length).sort((a, b) => b.l.length - a.l.length);
   return (
     <>
       <header className="cabeza"><div>
@@ -18,6 +20,15 @@ export function Mejoras() {
           <p>El agente junta las dudas que se repiten y te propone el cambio ya redactado. La mejor pregunta es la que nadie tiene que hacer.</p></>
           : <><h1>Conviene arreglar esto antes de partir</h1><p>Sale de leer tu tienda publicada. Los cambios los haces tú en Shopify. Cuando el agente converse, aquí aparecerán también las dudas que más se repiten.</p></>}
       </div></header>
+      {!!frenos.length && (
+        <section className="vidrio panel">
+          <h2>Por qué no compran</h2><p className="nota">Lo que contaron en las conversaciones.</p>
+          <ul className="lista" style={{ marginTop: 14 }}>{frenos.map(({ k, l }) => {
+            const cita = l.find((c) => c.freno!.detalle)?.freno!.detalle;
+            return <li key={k} className="fila entre"><div className="crece"><h3>{FRENOS[k]}</h3>{cita && <small>“{cita}”</small>}</div><b>{l.length} {l.length === 1 ? "persona" : "personas"}</b></li>;
+          })}</ul>
+        </section>
+      )}
       {mejoras.map((m) => (
         <section key={m.id} className="vidrio panel pila">
           <div className="fila entre envuelve"><h2>{m.titulo}</h2>{!!m.veces && <small>{m.veces} personas · {m.efecto.toLowerCase()}</small>}</div>
@@ -61,6 +72,7 @@ export function Agente() {
             <h2>Cómo habla</h2>
             <Segmento nombre="Tono" valor={c.tono} alCambiar={(tono) => cambiar({ tono })} opciones={[["cercano", "Cercano"], ["formal", "Formal"], ["experto", "Experto"]]} />
             <div className="globito agente" key={c.tono} style={{ alignSelf: "start", maxWidth: "100%" }}>{FICHA.voz.ejemplo[c.tono]}</div>
+            <Vendedora />
           </section>
           <section className="vidrio panel pila">
             <h2>Cuánto decide solo</h2>
@@ -93,6 +105,7 @@ export function Agente() {
             </ul>
           </section>
           <Informacion />
+          <Argumentos />
           <section className="vidrio panel">
             <h2>Lo que le enseñaste</h2>
             {!saber.length && <p className="nota" style={{ marginTop: 8 }}>Cuando respondas una duda en Conversaciones, puedes dejarla guardada aquí para la próxima vez.</p>}
@@ -125,6 +138,45 @@ function Informacion() {
               <form style={{ marginTop: 10 }} onSubmit={(e) => { e.preventDefault(); informar(d.tema, texto); setEdita(""); }}>
                 <textarea className="dato" value={texto} onChange={(e) => setTexto(e.target.value)} aria-label={d.nombre} rows={3} maxLength={600} autoFocus placeholder="Escríbelo como se lo dirías a un cliente" />
                 <div className="fila" style={{ marginTop: 10 }}><button className="boton fuerte">Guardar</button><button type="button" className="boton" onClick={() => setEdita("")}>Cancelar</button></div>
+              </form>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Con qué nombre se presenta. */
+function Vendedora() {
+  const { config, cambiar } = useEstado(), [nombre, setNombre] = useState(config.vendedora);
+  const vale = /^\p{L}[\p{L} ]{0,18}\p{L}$/u.test(nombre.trim());
+  return (
+    <>
+      <label>Se presenta como<input className="dato" value={nombre} maxLength={20} autoComplete="off" onChange={(e) => setNombre(e.target.value)} onBlur={() => { if (!vale) setNombre(config.vendedora); else if (nombre.trim() !== config.vendedora) cambiar({ vendedora: nombre.trim() }); }} /></label>
+      <p className="nota">Dice que es {vale ? nombre.trim() : config.vendedora}, de {TIENDA}. No anda contando que es una inteligencia artificial, pero si se lo preguntan dice la verdad.</p>
+    </>
+  );
+}
+
+/** Con qué vende cada producto. Solo puede prometer lo que diga aquí. */
+function Argumentos() {
+  const { informar, servidor } = useEstado(), [edita, setEdita] = useState(""), [texto, setTexto] = useState(""), [con, setCon] = useState("");
+  const puede = !servidor || servidor.datos.yo.rol === "dueno", nombre = (id?: string) => PRODUCTOS.find((p) => p.id === id)?.nombre;
+  return (
+    <section className="vidrio panel">
+      <h2>Cómo vende cada producto</h2>
+      <p className="nota" style={{ marginTop: 8 }}>Cuéntale por qué conviene y qué ofrecer junto. Solo promete lo que esté escrito aquí.</p>
+      <ul className="lista" style={{ marginTop: 14 }}>
+        {PRODUCTOS.map((p) => (
+          <li key={p.id}>
+            <div className="fila"><div className="crece"><h3>{p.nombre}</h3>{edita !== p.id && <small>{p.vende ?? "Falta contar por qué conviene"}{nombre(p.combina) && `. Combina con ${nombre(p.combina)}`}</small>}</div>
+              {puede && edita !== p.id && <button className={`boton ${p.vende ? "" : "fuerte"}`} aria-label={`${p.vende ? "Cambiar" : "Completar"} ${p.nombre}`} onClick={() => { setEdita(p.id); setTexto(p.vende ?? ""); setCon(p.combina ?? ""); }}>{p.vende ? "Cambiar" : "Completar"}</button>}</div>
+            {edita === p.id && (
+              <form className="pila" style={{ marginTop: 10, gap: 10 }} onSubmit={(e) => { e.preventDefault(); if (texto !== (p.vende ?? "")) informar(`vende:${p.id}`, texto); if (con !== (p.combina ?? "")) informar(`combina:${p.id}`, con); setEdita(""); }}>
+                <textarea className="dato" value={texto} onChange={(e) => setTexto(e.target.value)} aria-label={`Por qué conviene ${p.nombre}`} rows={3} maxLength={600} autoFocus placeholder="Como se lo contarías a una amiga, sin exagerar" />
+                <label>Combina con<select className="dato" value={con} onChange={(e) => setCon(e.target.value)}><option value="">Nada en especial</option>{PRODUCTOS.filter((q) => q.id !== p.id).map((q) => <option key={q.id} value={q.id}>{q.nombre}</option>)}</select></label>
+                <div className="fila"><button className="boton fuerte">Guardar</button><button type="button" className="boton" onClick={() => setEdita("")}>Cancelar</button></div>
               </form>
             )}
           </li>

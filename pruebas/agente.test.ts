@@ -158,3 +158,50 @@ test("aprobar revisa de nuevo si todavía se puede", async () => {
   const r = resolver(f.conv, d, true, "", "x", CONFIG_INICIAL, T);
   assert.ok(typeof r !== "string" && r.conv.descuentos.huila === 10);
 });
+
+describe("vender y recuperar", () => {
+  const pendiente = { productos: "Taza Alerce", lineas: [{ id: "taza", n: 1 }], total: 8990, enlace: "https://tienda.ejemplo/retomar/1" };
+  const con = (dice: string[], x: Partial<Conversacion> = {}, p: typeof pendiente | null = pendiente) => {
+    let conv: Conversacion = { ...conversacionNueva("c", "whatsapp", T), personaId: "p", verificado: "p", nombre: "Ana P.", ...x };
+    const m = { ...mundoEnMemoria(structuredClone(TIENDA), CONFIG_INICIAL, [], T, {}), pendiente: async () => p };
+    return dice.reduce(async (antes, texto) => { conv = { ...(await antes), mensajes: [...(await antes).mensajes, { de: "cliente", texto, cuando: T }] }; return (await atender(conv, m, cerebroSimulado)).conv; }, Promise.resolve(conv));
+  };
+  const ultimo = (c: Conversacion) => c.mensajes.at(-1)!.texto;
+  test("retoma lo que dejó y le manda su enlace", async () => {
+    assert.match(ultimo(await con(["hola"])), /Taza Alerce.*8\.990/);
+    assert.match(ultimo(await con(["ya, mándame el link"])), /retomar\/1/);
+  });
+  test("si le rebajó, el enlace lleva la rebaja y no el precio antiguo", async () => {
+    const c = await con(["lo encontré caro", "ya, mándame el link"]);
+    assert.ok(c.descuentos.taza > 0);
+    assert.equal(c.freno?.motivo, "precio");
+    assert.doesNotMatch(ultimo(c), /retomar/);
+    assert.deepEqual(c.carrito.map((i) => i.id), ["taza"]);
+  });
+  test("la rebaja que ofreció el mensaje del carrito se respeta", async () => {
+    const ofrece = (n: number) => con(["ya, mándame el link"], { mensajes: [{ de: "agente", texto: `Hola Ana! Puedo dejarte la Taza Alerce con ${n}% de descuento. Te tinca?`, cuando: T }] });
+    assert.equal((await ofrece(10)).descuentos.taza, 10);
+    assert.doesNotMatch(ultimo(await ofrece(10)), /retomar/);
+    assert.deepEqual((await ofrece(90)).descuentos, {}, "nunca más de lo permitido");
+  });
+  test("lo que alguien dejó nunca se cuenta a quien no se sabe quién es", async () => {
+    const c = await con(["hola"], { canal: "web", personaId: "p", verificado: undefined });
+    assert.equal(c.pendiente, undefined);
+    assert.doesNotMatch(JSON.stringify(c.mensajes), /Taza Alerce/);
+  });
+  test("entiende el freno, y ofrece un complemento una sola vez y nunca con un reclamo", async () => {
+    assert.equal((await con(["lo voy a pensar"], {}, null)).freno?.motivo, "tiempo");
+    assert.equal((await con(["¿es confiable la tienda?"], {}, null)).freno?.motivo, "confianza");
+    const c = await con(["quiero la cafetera moka", "lo quiero"], {}, null);
+    assert.deepEqual(c.sugeridos, ["alerce"]);
+  });
+  test("si le preguntan qué es, dice la verdad; y no inventa una vida", () => {
+    const pregunta = (t: string) => ({ ...conversacionNueva("c", "web", T), mensajes: [{ de: "cliente" as const, texto: t, cuando: T }] });
+    for (const t of ["¿eres un robot?", "eri una persona?", "oye estoy hablando con una persona real?", "hablo con un bot?", "eres real?"]) {
+      assert.ok(revisarTexto("Soy Sofía, de la tienda 😊", pregunta(t)), t);
+      assert.equal(revisarTexto("La firme: soy una inteligencia artificial.", pregunta(t)), null, t);
+    }
+    for (const t of ["hola", "quiero hablar con una persona", "¿esto es una máquina de café?", "es para una persona mayor"]) assert.equal(revisarTexto("Dale, te ayudo altiro.", pregunta(t)), null, t);
+    for (const t of ["Yo la uso todos los días.", "A mí me encantó.", "Mi hija la tiene.", "Soy una persona, tranqui."]) assert.ok(revisarTexto(t, pregunta("hola")), t);
+  });
+});

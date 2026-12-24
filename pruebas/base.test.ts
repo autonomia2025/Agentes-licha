@@ -92,7 +92,7 @@ for (const [nombre, abrir] of BASES) {
     test("cinco vueltas a la vez envían una sola vez", async () => {
       await limpiar(); await caso(); await caso({ nombre: "Beto R.", flujo: "confirmacion", permiso: false });
       let entregas = 0;
-      await Promise.all(Array.from({ length: 5 }, () => seg.darVuelta(b, T + 1.5 * H, async () => { entregas++; })));
+      await Promise.all(Array.from({ length: 5 }, () => seg.darVuelta(b, T + 2.5 * H, async () => { entregas++; })));
       assert.equal(entregas, 2);
       assert.equal((await b.q("select 1 from mensajes where estado = 'enviado'")).length, 2);
     });
@@ -106,7 +106,7 @@ for (const [nombre, abrir] of BASES) {
     test("si un envío falla queda anotado y no se repite", async () => {
       await limpiar(); await caso(); let n = 0;
       const falla = async () => { n++; throw new Error("sin conexión"); };
-      await seg.darVuelta(b, T + 1.5 * H, falla); await seg.darVuelta(b, T + 1.75 * H, falla);
+      await seg.darVuelta(b, T + 2.5 * H, falla); await seg.darVuelta(b, T + 2.75 * H, falla);
       assert.equal(n, 1);
       assert.equal((await b.q("select estado from mensajes"))[0].estado, "fallido");
       assert.ok((await b.q("select 1 from registro where accion = 'No pudo enviar un mensaje'")).length);
@@ -115,7 +115,7 @@ for (const [nombre, abrir] of BASES) {
     test("un reclamo frena todas las ventas de esa persona, no las de otra con el mismo nombre", async () => {
       await limpiar(); const a = await caso(); await caso({ persona: a.persona, flujo: "dormido" }); await caso();
       assert.equal(await seg.marcar(b, "x", a.id, "reclamo", true), null);
-      await seg.darVuelta(b, T + 1.5 * H);
+      await seg.darVuelta(b, T + 2.5 * H);
       const m = await b.q("select c.persona_id from mensajes m join casos c on c.id = m.caso_id");
       assert.equal(m.length, 1); assert.notEqual(m[0].persona_id, a.persona);
     });
@@ -123,17 +123,19 @@ for (const [nombre, abrir] of BASES) {
     test("si se da de baja o se pausa el agente antes de la entrega, no se entrega", async () => {
       for (const freno of ["update personas set baja = true", "pausa"]) {
         await limpiar(); await caso(); await caso({ nombre: "Beto R." }); let n = 0;
-        await seg.darVuelta(b, T + 1.5 * H, async () => { n++; if (freno === "pausa") await seg.guardarConfig(b, "x", { activo: false }); else await b.q(freno); });
+        await seg.darVuelta(b, T + 2.5 * H, async () => { n++; if (freno === "pausa") await seg.guardarConfig(b, "x", { activo: false }); else await b.q(freno); });
         assert.equal(n, 1, freno);
         assert.equal((await b.q("select 1 from mensajes where estado = 'vencido'")).length, 1);
       }
     });
 
     test("enviar a mano respeta las reglas y los flujos apagados", async () => {
-      await limpiar(); const no = await caso({ permiso: false }); const si = await caso({ nombre: "Otra" });
+      await limpiar(); const no = await caso({ permiso: false, flujo: "stock" }); const si = await caso({ nombre: "Otra", flujo: "stock" });
       assert.ok(await seg.enviarCaso(b, "x", no.id, T));
-      await seg.alternarFlujo(b, "x", "carrito"); assert.ok(await seg.enviarCaso(b, "x", si.id, T));
-      await seg.alternarFlujo(b, "x", "carrito"); assert.equal(await seg.enviarCaso(b, "x", si.id, T), null);
+      await seg.alternarFlujo(b, "x", "stock"); assert.ok(await seg.enviarCaso(b, "x", si.id, T));
+      await seg.alternarFlujo(b, "x", "stock"); assert.equal(await seg.enviarCaso(b, "x", si.id, T), null);
+      // Recuperar el carrito no se puede apagar por separado.
+      await seg.alternarFlujo(b, "x", "carrito"); assert.ok(!(await seg.leerAjustes(b.q)).apagados.includes("carrito"));
       assert.ok(await seg.enviarCaso(b, "x", randomUUID(), T));
       assert.equal((await b.q("select 1 from mensajes")).length, 1);
     });

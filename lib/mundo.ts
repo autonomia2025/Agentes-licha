@@ -1,7 +1,7 @@
 // El mundo del agente en memoria: para la demostración sin servidor y para las pruebas. En el servidor lo reemplaza la base de datos.
 import type { Efecto, Mundo, Solicitud } from "./agente.ts";
 import type { Saber } from "./negocio.ts";
-import { aplicar, fichaPedido, type Extras, type Tienda } from "./tienda.ts";
+import { aplicar, fichaPedido, pendienteDe, type Extras, type Tienda } from "./tienda.ts";
 import type { Config } from "./tipos.ts";
 
 export const MAX_FALLOS = 5;
@@ -15,6 +15,10 @@ export function mundoEnMemoria(t: Tienda, config: Config, saber: Saber[], ahora:
       if (!p) { fallos[correo] = (fallos[correo] ?? 0) + 1; return null; }
       return ficha(p);
     },
+    // Enlaces de muestra: en la tienda real los arma Shopify.
+    enlacePago: async (c) => `https://tienda.ejemplo/pagar/${c.carrito.map((i) => `${i.id}:${i.n}`).join(",")}`,
+    enlaceProducto: (id) => `https://tienda.ejemplo/productos/${id}`,
+    pendiente: async (personaId) => pendienteDe(t.casos.filter((c) => c.personaId === personaId), (ref) => t.carritos.find((c) => c.id === ref), ahora),
     pedidos: async (personaId) => t.pedidos.filter((p) => p.personaId === personaId).sort((a, b) => b.creado - a.creado).map(ficha),
   };
 }

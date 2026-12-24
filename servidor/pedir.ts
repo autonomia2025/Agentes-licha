@@ -1,5 +1,5 @@
 // Toda llamada a un servicio externo sale por aquí: con plazo, reintentos solo cuando no hay riesgo de repetir, y sin mostrar claves en los errores.
-const REALES = { ia: "https://openrouter.ai/api/v1", kapso: "https://api.kapso.ai/meta/whatsapp/v24.0", correo: "https://api.resend.com" };
+const REALES = { ia: "https://openrouter.ai/api/v1", kapso: "https://api.kapso.ai/meta/whatsapp/v24.0", correo: "https://api.resend.com", numeros: "https://api.kapso.ai/platform/v1/whatsapp/phone_numbers" };
 /** Para las pruebas: servicios de mentira en este mismo computador. Cualquier otra dirección se ignora. */
 const prueba = () => { const u = process.env.SERVICIOS_DE_PRUEBA; return u && /^http:\/\/127\.0\.0\.1:\d+$/.test(u) ? u : undefined; };
 export const sitio = (s: keyof typeof REALES) => { const p = prueba(); return p ? `${p}/${s}` : REALES[s]; };

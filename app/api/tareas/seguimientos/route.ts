@@ -3,11 +3,12 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { base } from "../../../../servidor/base.ts";
 import { entregaPara, entregarRespuestas } from "../../../../servidor/canales.ts";
 import { cerebroPara } from "../../../../servidor/ia.ts";
-import { leerConexiones } from "../../../../servidor/puertas.ts";
+import { abierta, leerConexiones } from "../../../../servidor/puertas.ts";
 import { hacerGestion } from "../../../../servidor/gestiones.ts";
 import { traerCatalogo, importar } from "../../../../servidor/shopify.ts";
 import { alimentarSimulacion, limpiarAvisos, procesarAvisos } from "../../../../servidor/tienda.ts";
 import { atenderPendientes, limpiarConversaciones } from "../../../../servidor/conversaciones.ts";
+import { ponerPlantillas } from "../../../../servidor/plantillas.ts";
 import { darVuelta } from "../../../../servidor/seguimientos.ts";
 
 export const dynamic = "force-dynamic";
@@ -38,5 +39,6 @@ export async function GET(r: Request) {
     await intentar("Catálogo", () => traerCatalogo(b));
     await intentar("Puesta al día con Shopify", () => importar(b, ahora - 3 * 3_600_000));
   }
+  if (abierta(c, "whatsapp") && (!c.plantillas || new Date(ahora).getUTCMinutes() < 5)) await intentar("Mensajes de WhatsApp por aprobar", () => ponerPlantillas(b, ahora));
   return Response.json({ avisos, enviados: await darVuelta(b, ahora, await entregaPara(b)), fallas });
 }

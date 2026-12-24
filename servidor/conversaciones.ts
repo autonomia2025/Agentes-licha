@@ -7,11 +7,12 @@ import { avisarCarrito } from "../lib/herramientas.ts";
 import { MAX_FALLOS } from "../lib/mundo.ts";
 import type { Saber } from "../lib/negocio.ts";
 import { resolver } from "../lib/resolver.ts";
-import { fichaPedido } from "../lib/tienda.ts";
+import type { Caso } from "../lib/seguimientos.ts";
+import { fichaPedido, pendienteDe } from "../lib/tienda.ts";
 import type { Base, Consulta, Fila } from "./base.ts";
 import { entregarRespuestas } from "./canales.ts";
 import { hacerGestion } from "./gestiones.ts";
-import { enlacePago } from "./pagar.ts";
+import { enlaceCarrito, enlacePago, enlaceProducto } from "./pagar.ts";
 import { leerConexiones } from "./puertas.ts";
 import { leerReglas } from "./seguimientos.ts";
 import { anotarAviso, despachoDe, pedidoDe, procesarAvisos } from "./tienda.ts";
@@ -71,6 +72,13 @@ async function mundo(b: Base, ahora: number): Promise<Mundo> {
       return f ?? null;
     },
     enlacePago: (c) => enlacePago(b, c, ahora),
+    enlaceProducto,
+    async pendiente(personaId) {
+      const cs = await b.q("select referencia, flujo, inicio, compro, cerrado from casos where persona_id = $1 and flujo in ('checkout', 'carrito') and inicio > $2", [personaId, new Date(ahora - 7 * DIA)]);
+      const ks = await b.q("select externo, productos, total, enlace from carritos where externo = any($1) and not comprado", [cs.map((c) => c.referencia).filter(Boolean)]);
+      return pendienteDe(cs.map((c) => ({ flujo: c.flujo, referencia: c.referencia, inicio: +c.inicio, compro: c.compro, cerrado: c.cerrado }) as Caso),
+        (ref) => { const k = ks.find((x) => x.externo === ref); return k && { productos: k.productos, total: +k.total, enlace: k.enlace ?? enlaceCarrito(k.productos) ?? undefined }; }, ahora);
+    },
     pedidos: (personaId) => fichas(b.q, "p.persona_id = $1", [personaId], ahora),
   };
 }
@@ -265,7 +273,7 @@ export async function limpiarConversaciones(b: Base, ahora: number): Promise<voi
 /** Conversaciones de muestra para la tienda simulada. */
 export async function sembrarConversaciones(b: Base, ahora: number, base = ahora): Promise<void> {
   if ((await b.q("select 1 from conversaciones limit 1")).length) return;
-  for (const g of guiones(ahora, base)) {
+  for (const g of guiones(ahora, base).filter((x) => !x.carrito)) {
     const [p] = g.correo ? await b.q("select id from personas where correo = $1", [g.correo]) : [];
     const id = randomUUID();
     for (const [k, texto] of g.dice.entries()) await hablar(b, { id, canal: g.canal, texto, personaId: p?.id }, ahora - (g.hace - k) * 60_000);

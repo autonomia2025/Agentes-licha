@@ -15,11 +15,13 @@ export const CONFIG_INICIAL: Config = {
     asesorar: true, recuperar: true, pedidos: true, descuentos: true,
     devoluciones: true, avisos: true, recompra: true, mejoras: true,
   },
+  vendedora: "Sofía",
+  planes: {},
 };
 
 export const HABILIDADES: { id: Habilidad; nombre: string; detalle: string }[] = [
   { id: "asesorar", nombre: "Asesorar y recomendar", detalle: "Ayuda a elegir y revisa que el producto le sirva antes de vender." },
-  { id: "recuperar", nombre: "Recuperar carritos", detalle: "Entiende por qué no compró y escribe solo si tiene sentido." },
+  { id: "recuperar", nombre: "Recuperar carritos", detalle: "A quien deja el carrito o el checkout botado le escribe siempre. Esto suma avisar cuando vuelve el stock." },
   { id: "descuentos", nombre: "Ofrecer descuentos", detalle: "Último recurso, siempre dentro de tu tope y tu margen." },
   { id: "pedidos", nombre: "Resolver pedidos", detalle: "Estados, cambios de dirección y cancelaciones." },
   { id: "avisos", nombre: "Avisar antes de que reclamen", detalle: "Detecta atrasos y le escribe al cliente primero." },
@@ -36,11 +38,15 @@ export let PLAZOS = EJEMPLO.plazos;
 /** Este sistema atiende una sola tienda: hay una ficha en uso a la vez. */
 export function usarFicha(f: Ficha | null | undefined, informado: Record<string, string> = {}): void {
   const base = f ?? EJEMPLO;
-  FICHA = { ...base, informacion: conInformado(base.informacion, informado) };
+  const de = (que: string, id: string) => informado[`${que}:${id}`]?.trim() || undefined;
+  FICHA = { ...base, informacion: conInformado(base.informacion, informado), productos: base.productos.map((p) => ({ ...p, ...(de("vende", p.id) && { vende: de("vende", p.id) }), ...(base.productos.some((q) => q.id === de("combina", p.id)) && { combina: de("combina", p.id) }) })) };
   TIENDA = FICHA.nombre; PRODUCTOS = FICHA.productos; PLAZOS = FICHA.plazos;
 }
 /** Lo que el dueño escribió en el panel manda sobre la ficha. */
 export const conInformado = (l: Dato[], informado: Record<string, string>): Dato[] => l.map((d) => (informado[d.tema]?.trim() ? { ...d, respuesta: informado[d.tema].trim() } : d));
+
+/** El saludo, con el nombre de quien atiende. */
+export const saludo = (c: Pick<Config, "tono" | "vendedora">) => FICHA.voz.saludo[c.tono].replace("{vendedora}", c.vendedora);
 
 /** Un producto que no está en el catálogo se muestra con su nombre y nunca recibe descuento. */
 export const producto = (id: string): Producto => PRODUCTOS.find((p) => p.id === id)

@@ -6,7 +6,7 @@ import { pesos, producto } from "../lib/datos.ts";
 import { ETAPAS } from "../lib/tienda.ts";
 import { Decision } from "./Decision.tsx";
 import { useEstado } from "./estado.tsx";
-import { Cara, Segmento } from "./piezas.tsx";
+import { Cara, ConEnlaces, Segmento } from "./piezas.tsx";
 import { cuando } from "./Recorridos.tsx";
 
 type Filtro = "todas" | "atencion" | "ia";
@@ -55,7 +55,7 @@ export function Conversaciones() {
               <button className="boton" onClick={() => estadoChat(chat.id, chat.estado === "persona" ? "agente" : "persona")}>{chat.estado === "persona" ? "Devolver" : "Responder yo"}</button>
             </header>
             <div className="mensajes" ref={caja}>
-              {chat.mensajes.map((m, i) => <div key={`${chat.id}${i}`} className={`globito ${m.de === "persona" ? "tu" : m.de}`}>{m.texto}{m.salida && <small style={{ display: "block", marginTop: 4, color: "inherit", fontWeight: 600 }}>{m.salida === "pendiente" ? "Enviando…" : `No se envió. ${m.nota ?? ""}`}</small>}</div>)}
+              {chat.mensajes.map((m, i) => <div key={`${chat.id}${i}`} className={`globito ${m.de === "persona" ? "tu" : m.de}`}><ConEnlaces texto={m.texto} />{m.salida && <small style={{ display: "block", marginTop: 4, color: "inherit", fontWeight: 600 }}>{m.salida === "pendiente" ? "Enviando…" : `No se envió. ${m.nota ?? ""}`}</small>}</div>)}
               {chat.estado === "persona" && chat.motivo && <p className="entrega nota"><Hand size={15} />Te la entregó el agente: {chat.motivo.charAt(0).toLowerCase() + chat.motivo.slice(1)}.</p>}
               {suyas.map((s) => <div key={s.id} className="decide"><Decision s={s} /></div>)}
             </div>

@@ -1,18 +1,21 @@
 // Lo único que envía mensajes de verdad. Vuelve a comprobar la puerta en cada envío: apagarla corta de inmediato.
 import { armarCorreo, asuntoDe } from "../lib/correo.ts";
-import { comoPlantilla } from "../lib/plantillas.ts";
+import { comoPlantilla, plantillasDe } from "../lib/plantillas.ts";
 import { flujo } from "../lib/seguimientos.ts";
-import { enlaceBaja } from "./baja.ts";
+import { contacto } from "../lib/tienda.ts";
+import type { Config, FlujoId } from "../lib/tipos.ts";
+import { enlaceBaja, enlaceEnvio } from "./baja.ts";
 import type { Base } from "./base.ts";
 import { ErrorServicio, pedir, sitio, web } from "./pedir.ts";
+import { enlaceCarrito, enlaceProducto } from "./pagar.ts";
 import { abierta, leerConexiones } from "./puertas.ts";
-import { simulada, type Entrega } from "./seguimientos.ts";
+import { leerAjustes, simulada, type Entrega } from "./seguimientos.ts";
 
 const VENTANA = 24 * 3_600_000;
 
 // ---------- Correo (Resend) ----------
 const claveCorreo = () => ({ Authorization: `Bearer ${process.env.CORREO_API_KEY}` });
-export async function enviarCorreo(x: { para: string; asunto: string; texto: string; clave: string; boton?: { texto: string; url: string }; baja?: string; responde?: string }): Promise<string> {
+export async function enviarCorreo(x: { para: string; asunto: string; texto: string; clave: string; boton?: { texto: string; url: string }; baja?: string; porque?: string; firma?: string; responde?: string }): Promise<string> {
   const { text, html } = armarCorreo(x);
   const headers = {
     ...(x.baja && { "List-Unsubscribe": `<${x.baja}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }),
@@ -38,13 +41,13 @@ async function whatsapp(cuerpo: Record<string, unknown>): Promise<string> {
 }
 const solo = (tel: string) => tel.replace(/\D/g, "");
 export const textoWhatsapp = (para: string, texto: string) => whatsapp({ ...(/^\+?\d+$/.test(para) ? { to: solo(para) } : { recipient: para }), type: "text", text: { body: texto, preview_url: true } });
-export async function plantillaWhatsapp(para: string, x: { flujo: string; paso: number; texto: string; enlace?: string }): Promise<string> {
-  const p = comoPlantilla(x.flujo, x.paso, x.texto);
+export async function plantillaWhatsapp(para: string, x: { flujo: FlujoId; paso: number; texto: string; enlace?: string; config: Config }): Promise<string> {
+  const p = comoPlantilla(plantillasDe(x.config, x.flujo), x.flujo, x.paso, x.texto);
   if (!p) throw new Error("Ese mensaje no tiene una plantilla aprobada.");
   const u = x.enlace ? new URL(x.enlace) : undefined;
   return whatsapp({ to: solo(para), type: "template", template: { name: p.plantilla.nombre, language: { code: "es_CL" }, components: [
-    { type: "body", parameters: p.datos.map((text) => ({ type: "text", text })) },
-    ...(p.plantilla.boton ? [{ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: u ? (u.pathname + u.search).slice(1) : "cart" }] }] : []),
+    { type: "body", parameters: Object.entries(p.datos).map(([parameter_name, text]) => ({ type: "text", parameter_name, text })) },
+    ...(p.plantilla.boton ? [{ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: (u && (u.pathname + u.search).slice(1)) || "cart" }] }] : []),
   ] } });
 }
 export async function comprobarWhatsapp(): Promise<{ ok: boolean; nota: string }> {
@@ -60,20 +63,34 @@ export async function entregaPara(b: Base): Promise<Entrega> {
   return async (m) => {
     const canal = m.canal === "whatsapp" ? "whatsapp" as const : "correo" as const;
     if (!abierta(await leerConexiones(b.q), canal)) throw new Error("Esa conexión está apagada.");
-    const [p] = await b.q("select correo, telefono, permiso_correo, permiso_whatsapp from personas where id = $1", [m.persona]);
-    const [c] = ["carrito", "checkout"].includes(m.flujo) ? await b.q("select enlace from carritos where externo = $1", [m.referencia]) : ["viaje", "entrega"].includes(m.flujo) ? await b.q("select url as enlace from despachos where externo = $1", [m.referencia]) : [];
-    const enlace: string | undefined = c?.enlace ?? undefined, venta = flujo(m.flujo).tipo === "venta";
+    const [p] = await b.q("select correo, telefono, permiso_correo, permiso_whatsapp, correo_desde from personas where id = $1", [m.persona]), { config } = await leerAjustes(b.q);
+    const f = flujo(m.flujo), venta = f.tipo === "venta", enlace = f.boton && (await enlaceDe(b, m, f.boton.a, canal));
     if (canal === "whatsapp") {
       if (!p?.telefono || !p.permiso_whatsapp) throw new Error("Ya no hay permiso para escribirle por WhatsApp.");
-      await plantillaWhatsapp(p.telefono, { flujo: m.flujo, paso: m.paso, texto: m.texto, enlace });
+      await plantillaWhatsapp(p.telefono, { flujo: m.flujo, paso: m.paso, texto: m.texto, enlace, config });
     } else {
-      if (!p?.correo || (venta && !p.permiso_correo)) throw new Error("Ya no hay permiso para escribirle por correo.");
+      // Los permisos pudieron cambiar desde que se preparó.
+      const k = p && contacto({ correo: p.correo, permisoCorreo: p.permiso_correo, permisoWhatsapp: false, correoDesde: +p.correo_desde }, m.flujo, m.referencia);
+      if (!p?.correo || (venta && !k.permiso && !k.dejoSuCompra)) throw new Error("Ya no hay permiso para escribirle por correo.");
       const baja = venta ? enlaceBaja(m.persona) : undefined;
       if (venta && !baja) throw new Error("Falta CRON_SECRET: sin él no se puede ofrecer la baja.");
-      const url = enlace ?? (m.flujo === "carrito" && web("TIENDA_URL") ? `${web("TIENDA_URL")}/cart` : undefined);
-      await enviarCorreo({ para: p.correo, asunto: asuntoDe(m.flujo), texto: m.texto, clave: `seguimiento/${m.clave}`, baja, boton: url ? { url, texto: venta ? "Volver a mi compra" : "Ver mi envío" } : undefined });
+      await enviarCorreo({ para: p.correo, asunto: asuntoDe(m.flujo), texto: m.texto, clave: `seguimiento/${m.clave}`, baja, firma: config.vendedora, ...(k.dejoSuCompra && { porque: "Te escribimos porque dejaste este correo al empezar tu compra." }), boton: enlace ? { url: enlace, texto: f.boton!.texto } : undefined });
     }
   };
+}
+/** A dónde lleva el botón de cada mensaje. */
+async function enlaceDe(b: Base, m: { flujo: FlujoId; referencia: string }, a: "compra" | "producto" | "envio", canal: string): Promise<string | undefined> {
+  if (a === "envio") {
+    if (canal === "whatsapp") return enlaceEnvio(m.referencia);
+    return (await b.q("select url from despachos where externo = $1", [m.referencia]))[0]?.url ?? undefined;
+  }
+  const tienda = web("TIENDA_URL");
+  if (a === "compra") {
+    const [c] = await b.q("select enlace, productos from carritos where externo = $1", [m.referencia]);
+    return c?.enlace ?? (c && enlaceCarrito(c.productos)) ?? tienda;
+  }
+  const [c] = await b.q("select producto from casos where flujo = $1 and referencia = $2 limit 1", [m.flujo, m.referencia]);
+  return (c && enlaceProducto(c.producto)) ?? tienda;
 }
 
 // ---------- Respuestas de una conversación ----------
@@ -81,7 +98,7 @@ export async function entregaPara(b: Base): Promise<Entrega> {
 export async function entregarRespuestas(b: Base, ahora: number, conversacion?: string): Promise<void> {
   for (;;) {
     const [d] = await b.q(`update dichos set salida = 'enviando' where id = (select id from dichos where salida = 'pendiente' ${conversacion ? "and conversacion_id = $1" : ""} order by id limit 1 for update skip locked)
-      returning id, conversacion_id, texto`, conversacion ? [conversacion] : []);
+      returning id, conversacion_id, texto, de`, conversacion ? [conversacion] : []);
     if (!d) return;
     const [c] = await b.q("select canal, destino, hilo, (select max(cuando) from dichos where conversacion_id = c.id and de = 'cliente') as ultimo from conversaciones c where id = $1", [d.conversacion_id]);
     try {
@@ -90,7 +107,7 @@ export async function entregarRespuestas(b: Base, ahora: number, conversacion?: 
       if (c.canal === "whatsapp") {
         if (ahora - +c.ultimo > VENTANA) throw new Error("Pasaron más de 24 horas: WhatsApp ya no permite responder con texto libre.");
         await textoWhatsapp(c.destino, d.texto);
-      } else await enviarCorreo({ para: c.destino, asunto: `Re: ${String(c.hilo?.asunto ?? "Tu consulta").replace(/^(re:\s*)+/i, "")}`, texto: d.texto, clave: `respuesta/${d.id}`, responde: c.hilo?.id });
+      } else await enviarCorreo({ para: c.destino, asunto: `Re: ${String(c.hilo?.asunto ?? "Tu consulta").replace(/^(re:\s*)+/i, "")}`, texto: d.texto, clave: `respuesta/${d.id}`, responde: c.hilo?.id, ...(d.de === "agente" && { firma: (await leerAjustes(b.q)).config.vendedora }) });
       await b.q("update dichos set salida = 'enviado' where id = $1", [d.id]);
     } catch (e) {
       const nota = (e instanceof ErrorServicio || e instanceof Error ? e.message : "No se pudo enviar.").slice(0, 200);

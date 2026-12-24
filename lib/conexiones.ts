@@ -42,8 +42,10 @@ export interface Conexiones {
   puertas: EstadoPuerta[];
   /** Lo último que se trajo de Shopify y el resultado de compararlo. */
   traido?: Prueba; comparado?: Prueba;
+  /** En qué va cada mensaje de WhatsApp que tiene que aprobar Meta. */
+  plantillas?: Record<string, "aprobada" | "revision" | "rechazada">;
 }
 export interface Prueba { ok: boolean; nota: string; cuando: number }
 export const SIN_CONEXIONES: Conexiones = { real: false, puertas: PUERTAS.map((p) => ({ id: p.id, faltan: [...p.claves], encendida: false })) };
 /** Desde cuándo sale por cada canal. Lo anterior a esa hora no se envía: encender no dispara lo atrasado. */
-export type Salida = Partial<Record<Canal, number>>;
+export type Salida = Partial<Record<Canal, number>> & { /** Mensajes de WhatsApp que Meta ya aprobó. */ aprobadas?: string[] };

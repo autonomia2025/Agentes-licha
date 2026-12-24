@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Check, Clock, Hand, PackageCheck, Pause, Send, TriangleAlert, Truck, Undo2 } from "lucide-react";
 import { enChile } from "../lib/calendario.ts";
 import { pesos, producto } from "../lib/datos.ts";
-import { evaluar, flujo, type Estado } from "../lib/seguimientos.ts";
+import { evaluar, flujo, pasosDe, type Estado } from "../lib/seguimientos.ts";
 import { ETAPAS, type Etapa, type Recorrido } from "../lib/tienda.ts";
 import { useEstado } from "./estado.tsx";
 import { Dibujo, Segmento } from "./piezas.tsx";
@@ -65,7 +65,7 @@ function Detalle({ r }: { r: Recorrido }) {
             const [t, color, I] = SENAL[e.tipo];
             return (
               <li key={c.id}><button className="fila entre todo" onClick={() => elegirCaso(c.id)}>
-                <span><b>{flujo(c.flujo).nombre}</b><br /><small>{"motivo" in e ? e.motivo : e.tipo === "espera" ? `Escribe ${cuando(e.cuando, reloj)}` : flujo(c.flujo).pasos[e.paso].objetivo}</small></span>
+                <span><b>{flujo(c.flujo).nombre}</b><br /><small>{"motivo" in e ? e.motivo : e.tipo === "espera" ? `Escribe ${cuando(e.cuando, reloj)}` : pasosDe(c.flujo, config)[e.paso].objetivo}</small></span>
                 <span className={`ficha ${color}`}><I size={16} />{t}</span>
               </button></li>
             );
@@ -208,7 +208,7 @@ export function Carritos() {
                 <div><h3>{r.nombre} · {cosa(r)}</h3><p>{nombreEtapa(r.etapa)} · {pesos(r.total)}</p><small>{hace(r.cuando, reloj)}</small></div>
                 <div>
                   <span className={`ficha ${color}`}><I size={16} />{t}</span>
-                  <p>{!e || !c ? "Sin seguimiento" : "motivo" in e ? e.motivo : e.tipo === "espera" ? `Le escribe ${cuando(e.cuando, reloj)} por ${c.canal === "correo" ? "correo" : "WhatsApp"}` : flujo(c.flujo).pasos[e.paso].objetivo}</p>
+                  <p>{!e || !c ? "Sin seguimiento" : "motivo" in e ? e.motivo : e.tipo === "espera" ? `Le escribe ${cuando(e.cuando, reloj)} por ${c.canal === "correo" ? "correo" : "WhatsApp"}` : pasosDe(c.flujo, config)[e.paso].objetivo}</p>
                   {c && <button className="enlace" onClick={() => elegirCaso(c.id)}>Ver seguimiento</button>}
                 </div>
               </li>

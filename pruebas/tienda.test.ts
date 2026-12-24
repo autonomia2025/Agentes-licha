@@ -75,7 +75,7 @@ test("si eran dos fichas de la misma persona, se juntan y se respeta la baja", (
 test("quien compra deja de recibir mensajes por su carrito, aunque compre desde otro equipo", () => {
   const datos = (tok: string, t: number, extra = {}) => ({ token: tok, cart_token: `c-${tok}`, email: "a@ejemplo.cl", buyer_accepts_marketing: true, line_items: [{ sku: "huila", title: "Huila", price: "9990" }], created_at: new Date(t).toISOString(), updated_at: new Date(t).toISOString(), ...extra });
   const t = armar([{ id: "1", tema: "checkouts/create", ocurrido: T, datos: datos("uno", T) }]);
-  assert.equal(evaluar(t.casos[0], T + HORA, conf).tipo, "listo");
+  assert.equal(evaluar(t.casos[0], T + 2 * HORA, conf).tipo, "listo");
   aplicar(t, { id: "2", tema: "orders/create", ocurrido: T + HORA, datos: { ...datos("dos", T + HORA), id: 1, checkout_token: "dos", financial_status: "paid" } }, contador());
   assert.equal(evaluar(t.casos[0], T + HORA, conf).tipo, "terminado");
   assert.equal(verTienda(t, T + HORA).recorridos.filter((r) => r.etapa === "checkout").length, 0);
@@ -156,6 +156,11 @@ test("los permisos salen solo de donde Shopify los informa, y una baja no se rev
 test("elige un canal permitido y nunca WhatsApp sin permiso", () => {
   const p = { id: "1", nombre: "A", correo: "a@b.cl", telefono: "+569", permisoCorreo: true, permisoWhatsapp: false, baja: false, reclamo: false, version: 0 };
   assert.deepEqual(contacto(p, "checkout"), { canal: "correo", permiso: true, sinContacto: false });
+  // Dejó su correo y nadie le preguntó: por su carrito se le escribe igual. Si dijo que no, nunca.
+  for (const f of ["checkout", "carrito", "pago"] as const) assert.deepEqual(contacto({ ...p, permisoCorreo: false, correoDesde: 0 }, f), { canal: "correo", permiso: false, sinContacto: false, dejoSuCompra: true });
+  assert.equal(contacto({ ...p, permisoCorreo: false, correoDesde: 5 }, "checkout").dejoSuCompra, undefined);
+  assert.equal(contacto({ ...p, permisoCorreo: false }, "carrito", "chat-1").dejoSuCompra, undefined, "en el chat ya dijo que no");
+  assert.equal(contacto({ ...p, permisoCorreo: false }, "stock").dejoSuCompra, undefined);
   assert.equal(contacto({ ...p, permisoCorreo: false }, "checkout").permiso, false);
   assert.equal(contacto({ ...p, permisoCorreo: false }, "viaje").canal, "correo");
   assert.equal(contacto({ ...p, correo: undefined }, "viaje").sinContacto, true);

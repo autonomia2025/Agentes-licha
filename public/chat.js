@@ -54,14 +54,14 @@ form{display:flex;gap:8px;padding:10px 12px 6px}input{flex:1;min-width:0;height:
     const campo = el("input", { type: "text", placeholder: "Escribe tu mensaje", "aria-label": "Tu mensaje", maxLength: 1000, autocomplete: "off" });
     const enviar = el("button", { className: "enviar", type: "submit", "aria-label": "Enviar" }, dibujo("M12 19V5M5 12l7-7 7 7"));
     const estado = el("small", {});
-    const ventana = el("section", { className: "ventana", hidden: true, role: "dialog", "aria-label": `Chat de ${info.nombre}`, onkeydown: (e) => { if (e.key === "Escape") mostrar(false); } },
+    const ventana = el("section", { className: "ventana", hidden: true, role: "dialog", "aria-label": `Chat con ${info.nombre}, de ${info.tienda}`, onkeydown: (e) => { if (e.key === "Escape") mostrar(false); } },
       el("header", {}, el("div", {}, el("b", { textContent: info.nombre }), estado), el("button", { className: "cerrar", type: "button", "aria-label": "Cerrar el chat", onclick: () => mostrar(false) }, dibujo("M6 6l12 12M18 6L6 18"))),
       hilo, el("form", { onsubmit: (e) => { e.preventDefault(); decir(campo.value); } }, campo, enviar), el("div", { className: "pie", textContent: "No escribas claves ni datos de tarjetas." }));
     raiz.append(el("div", { className: "todo" }, ventana, abrir));
     document.body.append(casa);
 
     function pintar(aviso) {
-      estado.textContent = persona ? "Te responde una persona del equipo" : "Asistente con inteligencia artificial";
+      estado.textContent = persona ? "Te responde una persona del equipo" : info.tienda;
       const todos = [{ de: "tienda", texto: info.saludo, ...(!mensajes.length && { ideas: info.ideas }) }, ...mensajes];
       hilo.replaceChildren(...todos.flatMap((m, i) => [
         el("div", { className: `m ${m.de === "cliente" ? "yo" : ""}` }, ...conEnlaces(m.texto)),

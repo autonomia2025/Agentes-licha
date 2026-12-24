@@ -2,9 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Eye, EyeOff, Hand, LayoutDashboard, Minus, RotateCcw, SendHorizontal, ShoppingBag, X } from "lucide-react";
 import { precioCon } from "../lib/herramientas.ts";
-import { conArticulo, FICHA, hay, pesos, producto, PRODUCTOS, TIENDA } from "../lib/datos.ts";
+import { conArticulo, FICHA, hay, pesos, producto, PRODUCTOS, saludo, TIENDA } from "../lib/datos.ts";
 import { useEstado } from "./estado.tsx";
-import { Dibujo } from "./piezas.tsx";
+import { ConEnlaces, Dibujo } from "./piezas.tsx";
 
 
 function Escena() {
@@ -92,20 +92,20 @@ export function Tienda() {
       <p className="nota">{FICHA.ficticia ? "Tienda, productos y precios ficticios." : "Vista de prueba para conversar con el agente. No es la tienda y aquí no se compra."}</p>
 
       {!abierto ? <button className="boton fuerte abrir" onClick={() => setAbierto(true)}><span className="orbe" style={{ width: 32, height: 32 }} />¿Te ayudo?</button> : (
-        <section className="vidrio asistente" aria-label="Asistente de la tienda">
+        <section className="vidrio asistente" aria-label={`Chat con ${config.vendedora}`}>
           <header className="fila">
-            <span className={`orbe ${config.activo ? "" : "pausa"}`} /><div className="crece"><h2>Asistente</h2><small>{miChat?.estado === "persona" ? "Te atiende el equipo" : config.activo ? "Soy una IA" : "En pausa"}</small></div>
+            <span className={`orbe ${config.activo ? "" : "pausa"}`} /><div className="crece"><h2>{config.vendedora}</h2><small>{miChat?.estado === "persona" ? "Te responde una persona del equipo" : config.activo ? TIENDA : "En pausa"}</small></div>
             {!!lineas.length && <button className="boton redondo" aria-label="Empezar otra conversación" title="Empezar otra conversación" onClick={otroChat}><RotateCcw size={18} /></button>}
             <button className="boton redondo" aria-pressed={adentro} aria-label="Mostrar lo que hace por dentro" title="Mostrar lo que hace por dentro" onClick={() => setAdentro((v) => !v)}>{adentro ? <Eye size={19} /> : <EyeOff size={19} />}</button>
             <button className="boton redondo" aria-label="Minimizar" onClick={() => setAbierto(false)}><Minus size={19} /></button>
           </header>
           <div className="mensajes" ref={caja} aria-live="polite">
-            <div className="globito cliente">{FICHA.voz.saludo[config.tono]}</div>
+            <div className="globito cliente">{saludo(config)}</div>
             {lineas.map((l, i) => (
               <div key={i} style={{ display: "contents" }}>
                 {adentro && !!l.pasos?.length && <div className="por-dentro" style={{ alignSelf: "flex-start" }}>{l.pasos.map((p, k) => <span key={k} className={p.freno ? "freno" : ""} style={{ justifyContent: "flex-start" }}>{p.freno ? <Hand size={14} /> : <Check size={14} />}{p.texto}</span>)}</div>}
                 {/* En la tienda, quien escribe es el comprador: sus mensajes van a la derecha. */}
-                <div className={`globito ${l.de === "cliente" ? "agente" : "cliente"}`}>{l.texto}</div>
+                <div className={`globito ${l.de === "cliente" ? "agente" : "cliente"}`}><ConEnlaces texto={l.texto} /></div>
                 {l.productos?.map((id) => { const p = producto(id); return <div key={id} className="tarjeta"><Dibujo p={p} /><div><h3>{p.nombre}</h3><small>{pesos(precio(id))}</small></div><button className="boton" disabled={!hay(p) || !!pensando} onClick={() => enviar(`Agrega ${conArticulo(p)}`)}>Agregar</button></div>; })}
               </div>
             ))}

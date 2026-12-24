@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { BASES } from "./ayuda.ts";
 import { abrirServicios, CLAVES } from "./servicios.ts";
-import { PRODUCTOS, producto, usarFicha } from "../lib/datos.ts";
+import { CONFIG_INICIAL, PRODUCTOS, producto, usarFicha } from "../lib/datos.ts";
 import { EJEMPLO } from "../lib/ficha-ejemplo.ts";
 import { PUERTAS, type Puerta } from "../lib/conexiones.ts";
 import { RELOJ_INICIAL as T } from "../lib/tienda-simulada.ts";
 import { migrar, type Base } from "../servidor/base.ts";
-import { darBaja, enlaceBaja } from "../servidor/baja.ts";
+import { darBaja, destinoEnvio, enlaceBaja, enlaceEnvio } from "../servidor/baja.ts";
 import { entregaPara, entregarRespuestas } from "../servidor/canales.ts";
 import { escribirChat, leerChat, origenPermitido, presentar } from "../servidor/chat.ts";
 import { comprobar } from "../servidor/comprobar.ts";
@@ -19,7 +19,9 @@ import { hacerGestion, marcarHecha } from "../servidor/gestiones.ts";
 import { cerebroPara } from "../servidor/ia.ts";
 import { enlacePago } from "../servidor/pagar.ts";
 import { encender, leerConexiones, leerSalida } from "../servidor/puertas.ts";
-import { darVuelta, leerReglas } from "../servidor/seguimientos.ts";
+import { darVuelta, guardarConfig, leerReglas } from "../servidor/seguimientos.ts";
+import { ponerPlantillas } from "../servidor/plantillas.ts";
+import { plantillasDe, redactar } from "../lib/plantillas.ts";
 import { cancelarPedido, comparar, crearDescuento, compararYAnotar, importar, olvidarLlave, registrarAvisos, traerCatalogo, traerTienda } from "../servidor/shopify.ts";
 
 const D = "duena@ejemplo.cl", MIN = 60_000, HORA = 60 * MIN;
@@ -140,7 +142,7 @@ for (const [nombre, abrir] of BASES) describe(`conexiones en base ${nombre}`, ()
   });
 
   test("encender el correo no dispara lo atrasado; lo nuevo sale una vez, con su enlace y su baja", async () => {
-    assert.equal(await poner("correo", true, T), null);
+    assert.equal(await poner("correo", true, T + 1000), null);
     s.llamadas.length = 0;
     assert.equal(await darVuelta(b, T + MIN, await entregaPara(b)), 0);
     assert.equal(s.de("/correo/emails").length, 0);
@@ -153,13 +155,13 @@ for (const [nombre, abrir] of BASES) describe(`conexiones en base ${nombre}`, ()
     await b.q("update ajustes set config = config || '{\"grupoControl\":0,\"autonomia\":\"controlado\"}'");
     s.llamadas.length = 0;
     const e = await entregaPara(b);
-    const n = (await Promise.all([darVuelta(b, T + HORA, e), darVuelta(b, T + HORA, e)])).reduce((x, y) => x + y);
+    const n = (await Promise.all([darVuelta(b, T + 2 * HORA + 2 * MIN, e), darVuelta(b, T + 2 * HORA + 2 * MIN, e)])).reduce((x, y) => x + y);
     // También sale el de quien dejó su compra 40 minutos antes: su momento llegó con el correo ya encendido.
     const todos = s.de("/correo/emails").sort((x, y) => (x.cuerpo.to[0] < y.cuerpo.to[0] ? 1 : -1)), [m] = todos;
     assert.deepEqual([n, todos.map((x) => x.cuerpo.to[0])], [2, ["rosa@ejemplo.cl", "c100@ejemplo.cl"]]);
-    assert.deepEqual([m.cuerpo.to, m.cuerpo.from, m.cuerpo.subject], [["rosa@ejemplo.cl"], "Prueba <hola@ejemplo.cl>", "¿Te ayudo con tu compra?"]);
+    assert.deepEqual([m.cuerpo.to, m.cuerpo.from, m.cuerpo.subject], [["rosa@ejemplo.cl"], "Prueba <hola@ejemplo.cl>", "Te faltó poquito"]);
     assert.match(String(m.claves["idempotency-key"]), /^seguimiento\//);
-    assert.ok(m.cuerpo.html.includes("https://tienda.ejemplo/checkouts/cn/tokendecheckout999/recover?key=z") && m.cuerpo.text.includes("Hola, Rosa."));
+    assert.ok(m.cuerpo.html.includes("https://tienda.ejemplo/checkouts/cn/tokendecheckout999/recover?key=z") && m.cuerpo.text.includes("Hola Rosa! Soy Sofía, de Tostaduría Alerce"));
     const enlace = new URL(/<([^>]+)>/.exec(m.cuerpo.headers["List-Unsubscribe"])![1]);
     const p = enlace.searchParams.get("p")!, f = enlace.searchParams.get("f")!;
     assert.equal(await darBaja(b, p, f.slice(0, -1) + (f.endsWith("A") ? "B" : "A"), T), false);
@@ -235,12 +237,67 @@ for (const [nombre, abrir] of BASES) describe(`conexiones en base ${nombre}`, ()
     await b.q("update personas set baja = false where telefono = '+56912341003'");
   });
 
+  test("los textos de WhatsApp se mandan a aprobar una vez, y solo se usa lo aprobado", async () => {
+    s.plantillas.length = 0; s.llamadas.length = 0;
+    const { config } = await leerReglas(b.q), todas = plantillasDe(config);
+    const r = await ponerPlantillas(b, T);
+    assert.deepEqual([r.mandadas, r.fallas], [todas.length, []]);
+    const uno = s.de("/kapso/222").find((x) => x.cuerpo.name?.startsWith("seguimiento_checkout_1"))!.cuerpo;
+    assert.deepEqual([uno.language, uno.category, uno.parameter_format, uno.components[0].example.body_text_named_params.map((y: { param_name: string }) => y.param_name), uno.components[1].buttons[0].url],
+      ["es_CL", "MARKETING", "NAMED", ["nombre", "vendedora", "producto"], "https://tienda.ejemplo/{{1}}"]);
+    assert.equal((await ponerPlantillas(b, T)).mandadas, 0, "repetir no duplica");
+    assert.deepEqual((await leerSalida(b.q))!.aprobadas, []);
+    for (const p of s.plantillas) p.status = p.name.startsWith("seguimiento_pago") ? "REJECTED" : "APPROVED";
+    await ponerPlantillas(b, T);
+    assert.equal((await leerSalida(b.q))!.aprobadas!.length, s.plantillas.filter((p) => p.status === "APPROVED").length);
+    // Un texto nuevo del dueño: solo se manda ese, y mientras tanto sirve el de fábrica.
+    await guardarConfig(b, D, { planes: { checkout: [{ espera: { horas: 3 }, texto: "Hola {nombre}! Te quedó {producto} esperando. Te ayudo?" }] } });
+    assert.equal((await ponerPlantillas(b, T)).mandadas, 1);
+    assert.equal(Object.values((await leerConexiones(b.q)).plantillas!).filter((e) => e === "revision").length, 1);
+    await guardarConfig(b, D, { planes: {} });
+    await ponerPlantillas(b, T);
+  });
+
+  test("el botón de seguimiento lleva al envío, y nadie llega al de otra persona adivinando", async () => {
+    const url = enlaceEnvio("8001")!, clave = url.split("/").at(-1)!;
+    assert.match(url, /^https:\/\/panel\.ejemplo\/envio\//);
+    assert.equal(await destinoEnvio(b, clave), "https://rastreo.ejemplo/TRK1");
+    assert.equal(await destinoEnvio(b, clave.replace("8001", "8004")), null);
+    assert.equal(await destinoEnvio(b, "8001"), null);
+  });
+
+  test("a quien dejó su checkout se le escribe por correo aunque no aceptara publicidad, y si dijo que no, nunca", async () => {
+    const [p] = await b.q("select id, permiso_correo, correo_desde from personas where correo = 'c105@ejemplo.cl'"), [k] = await b.q("select externo from carritos where persona_id = $1", [p.id]);
+    assert.deepEqual([p.permiso_correo, +p.correo_desde], [false, 0]);
+    const m = { canal: "correo" as const, persona: p.id, flujo: "checkout" as const, paso: 0, referencia: k.externo, texto: "Hola!" }, e = await entregaPara(b);
+    s.llamadas.length = 0;
+    await e({ ...m, clave: "z1" });
+    const c = s.de("/correo/emails")[0].cuerpo;
+    assert.ok(c.text.includes("dejaste este correo al empezar tu compra") && c.text.includes("https://tienda.ejemplo/checkouts/cn/tokendecheckout105/recover") && c.headers["List-Unsubscribe"]);
+    await assert.rejects(e({ ...m, flujo: "stock", clave: "z2" }), /permiso/);
+    await b.q("update personas set correo_desde = $2 where id = $1", [p.id, new Date(T)]);
+    await assert.rejects(e({ ...m, clave: "z3" }), /permiso/);
+    await b.q("update personas set correo_desde = 'epoch' where id = $1", [p.id]);
+  });
+
+  test("si contesta, el agente sabe qué dejó y puede mandarle su enlace", async () => {
+    const [p] = await b.q("select id from personas where correo = 'c101@ejemplo.cl'");
+    s.ia.push(uso("enlace_pago", {}), { content: "Dale! Acá está: https://tienda.ejemplo/checkouts/cn/tokendecheckout101/recover?key=k1" });
+    const id = (await hablar(b, { canal: "whatsapp", personaId: p.id, texto: "ya, mándame el link" }, T, cerebroPara(await leerConexiones(b.q))))!;
+    const { conv } = await ver(id);
+    assert.equal(conv.estado, "agente");
+    assert.match(conv.mensajes.at(-1)!.texto, /tokendecheckout101/);
+    // Desde la web nadie ve la compra de otra persona solo por escribir su correo.
+    const web = (await hablar(b, { canal: "web", texto: "hola, soy c101@ejemplo.cl" }, T, cerebroPara(await leerConexiones(b.q))))!;
+    assert.equal((await ver(web)).conv.pendiente, undefined);
+  });
+
   test("un seguimiento por WhatsApp usa la plantilla aprobada", async () => {
     const [p] = await b.q("select id, telefono from personas where correo = 'c103@ejemplo.cl'");
     const e = await entregaPara(b), [c] = await b.q("select externo from carritos where persona_id = $1", [p.id]);
-    await e({ clave: "k", canal: "whatsapp", persona: p.id, flujo: "checkout", paso: 0, referencia: c.externo, texto: "Hola, Clienta103. Vi que casi terminas tu compra de Cafetera moka. ¿Te quedó alguna duda con el envío o el pago?" });
+    await e({ clave: "k", canal: "whatsapp", persona: p.id, flujo: "checkout", paso: 0, referencia: c.externo, texto: redactar({ persona: "Clienta103 P.", flujo: "checkout", productoId: "moka" }, 0, (await leerReglas(b.q)).config)! });
     const x = s.de("/kapso").at(-1)!.cuerpo;
-    assert.deepEqual([x.type, x.template.name, x.template.language.code, x.template.components[0].parameters.map((y: { text: string }) => y.text)], ["template", "seguimiento_checkout_1", "es_CL", ["Clienta103", "Cafetera moka"]]);
+    assert.deepEqual([x.type, x.template.name, x.template.language.code, x.template.components[0].parameters.map((y: { parameter_name: string; text: string }) => `${y.parameter_name}=${y.text}`)], ["template", plantillasDe(CONFIG_INICIAL, "checkout")[0].nombre, "es_CL", ["nombre=Clienta103", "vendedora=Sofía", "producto=la Cafetera moka"]]);
     assert.match(x.template.components[1].parameters[0].text, /^checkouts\/cn\/tokendecheckout103\/recover\?key=k3$/);
     await b.q("update personas set permiso_whatsapp = false where id = $1", [p.id]);
     await assert.rejects(e({ clave: "k", canal: "whatsapp", persona: p.id, flujo: "checkout", paso: 0, referencia: "", texto: "Hola" }), /permiso/);

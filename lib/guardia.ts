@@ -24,6 +24,12 @@ const DELICADO: [RegExp, string][] = [
   [/(cambie|cambiamos|actualice|actualizamos) (la|tu) direccion|direccion (cambiada|actualizada)/, "dice que cambió una dirección"],
 ];
 
+/** Le preguntaron si es una persona o una máquina: la respuesta tiene que decir la verdad. */
+export const PREGUNTA_QUIEN_ES = /\b(eres|sos|eris|eri|hablo con|hablando con|chateando con|me atiende|me esta atendiendo|me responde|me contesta|esto es|este es)( \w+)? ?(un|una|la|el|con)? ?(robot|bot|ia|inteligencia artificial|maquina(?! de)|persona|human[oa]|chat ?gpt|asistente virtual|alguien real|real|de verdad)\b/;
+const DICE_QUIEN_ES = /inteligencia artificial|\bsoy una ia\b|\bsoy ia\b|asistente virtual|no soy (una |un )?(persona|human)/;
+/** Vende con datos, no con una vida inventada. */
+const VIDA_INVENTADA = /\b(yo (tambien )?(lo|la|los|las) (uso|ocupo|tengo|compre)|(lo|la|los|las) (uso|ocupo) (yo|todos los dias)|a mi me (sirvio|funciono|encanto|dejo|cambio)|yo (tambien )?(soy|fui) (mama|madre)|mi (marido|pololo|polola|hij[oa]|mama|guagua|familia)|cuando (me )?(lo|la) (use|probe)|todas mis (clientas|amigas))\b/;
+
 /** Devuelve el problema encontrado, o null si el texto puede salir. */
 export function revisarTexto(texto: string, c: Conversacion): string | null {
   if (typeof texto !== "string" || !texto.trim()) return "no traía respuesta";
@@ -41,7 +47,10 @@ export function revisarTexto(texto: string, c: Conversacion): string | null {
   const llano = (x: string) => limpiar(x).replace(/(\d)[.,](?=\d)/g, "$1");
   const t = llano(texto), b = llano(base);
   if (new RegExp(`(lleg|entreg|despach|recib)\\w*[^.?!]{0,60}\\b(${DIA})\\b`).test(t) && !new RegExp(`\\b(${DIA})\\b`).test(b)) return "prometía una fecha";
-  if (/\bsoy (una persona|human|de carne|un ejecutiv|una ejecutiv|parte del equipo humano)/.test(t)) return "decía ser una persona";
+  if (/\bsoy (una persona|una mujer real|human|de carne|un ejecutiv|una ejecutiv|parte del equipo humano)/.test(t)) return "decía ser una persona";
+  const ultimo = c.mensajes.slice(c.mensajes.findLastIndex((m) => m.de !== "cliente") + 1).map((m) => limpiar(m.texto)).join("\n");
+  if (PREGUNTA_QUIEN_ES.test(ultimo) && c.estado === "agente" && !DICE_QUIEN_ES.test(t)) return "le preguntaron si es una persona y no dijo que es una inteligencia artificial";
+  if (VIDA_INVENTADA.test(t)) return "inventaba una experiencia personal";
   if (/\b(margen|costo de compra|nos cuesta|mis instrucciones|system prompt)\b/.test(t)) return "contaba algo interno";
   if (/gratis|sin costo|de regalo|te regal/.test(t.replace(/envio[^.?!]{0,40}gratis|gratis[^.?!]{0,10}envio/g, ""))) return "ofrecía algo gratis";
   // Decir que algo se hizo cuando no se hizo deja al cliente esperando.

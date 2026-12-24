@@ -50,12 +50,14 @@ El modelo de lenguaje propone; las reglas deciden. Tener una clave no enciende n
 | --- | --- |
 | `lib/politicas.ts` | Decide si una acción se permite, se consulta o se rechaza |
 | `lib/seguimientos.ts` | Las 11 acciones: a quién escribir, cuándo y cuándo parar |
+| `lib/flujos.ts` | Tiempos y textos de cada seguimiento, y cómo se completan |
 | `lib/tienda.ts` | Convierte los avisos de la tienda en etapas, atrasos y seguimientos |
 | `lib/tienda-simulada.ts` | Tienda de mentira que manda los mismos avisos que Shopify |
 | `lib/conexiones.ts`, `servidor/puertas.ts` | Puertas a los servicios externos: qué falta, qué está encendido y desde cuándo |
 | `servidor/shopify.ts`, `lib/shopify.ts` | Lee la tienda, la compara y hace lo aprobado |
 | `servidor/canales.ts`, `servidor/entrada.ts` | Correo y WhatsApp: lo que sale y lo que llega |
-| `lib/plantillas.ts` | Los mensajes que Meta debe aprobar, sacados de los seguimientos |
+| `lib/plantillas.ts`, `servidor/plantillas.ts` | Los mensajes que Meta debe aprobar: se mandan solos y se revisa su estado |
+| `app/envio/` | El enlace firmado para seguir un envío |
 | `servidor/gestiones.ts`, `servidor/pagar.ts` | Cancelaciones aprobadas y enlace para pagar |
 | `servidor/chat.ts`, `public/chat.js` | El chat en la página de la tienda |
 | `servidor/` | Base de datos, ingreso con clave y seguimientos guardados |

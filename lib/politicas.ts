@@ -103,11 +103,12 @@ function evaluar(accion: Accion, x: Contexto, c: Config): Decision {
       return preguntar("Devolver dinero requiere tu aprobación.");
 
     case "mensaje_comercial":
-      if (!x.consentimiento) return no("No autorizó mensajes comerciales.");
+      // A quien dejó su carrito botado se le escribe por esa compra aunque no aceptara publicidad, siempre con cómo darse de baja.
+      if (!x.consentimiento && !x.dejoSuCompra) return no("No autorizó mensajes comerciales.");
       if (x.yaCompro) return no("Ya compró: se detiene el seguimiento.");
       if (x.reclamoAbierto) return no("Tiene un problema abierto: primero se resuelve, después se vende.");
       if (x.enGrupoControl) return no("Está en el grupo de comparación.");
-      if ((x.mensajesEstaSemana ?? 0) >= c.maxMensajesSemana) return no("Llegó al máximo de mensajes por semana.");
+      if (!x.siempre && (x.mensajesEstaSemana ?? 0) >= c.maxMensajesSemana) return no("Llegó al máximo de mensajes por semana.");
       if (x.hora !== undefined && (x.hora < 9 || x.hora >= 21)) return no("Fuera de horario: se reprograma para mañana.");
       return si("Con permiso, en horario y sin problemas abiertos.");
 

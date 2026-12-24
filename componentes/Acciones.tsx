@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
 import { Check, Clock } from "lucide-react";
-import { FICHA, producto } from "../lib/datos.ts";
-import { evaluar, flujo, FLUJOS, type Caso, type Estado, type FlujoId } from "../lib/seguimientos.ts";
+import { producto } from "../lib/datos.ts";
+import { evaluar, flujo, pasosDe, type Caso, type Estado } from "../lib/seguimientos.ts";
 import { useEstado } from "./estado.tsx";
+import { Mensajes } from "./Mensajes.tsx";
 import { Carritos, cuando, SENAL } from "./Recorridos.tsx";
-import { Dibujo, Interruptor, Segmento } from "./piezas.tsx";
+import { Dibujo, Segmento } from "./piezas.tsx";
 
 const largo = new Intl.DateTimeFormat("es-CL", { timeZone: "America/Santiago", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
@@ -21,7 +22,7 @@ function EnMarcha() {
     .filter(({ x, s, n }) => x.id === id || (filtro === "enviados" ? n > 0 : filtro === "frenados" ? s.tipo === "detenido" || s.tipo === "pausado" : ["listo", "aprobar", "espera"].includes(s.tipo)))
     .sort((a, b) => (filtro === "enviados" ? b.n - a.n : peso[a.s.tipo] - peso[b.s.tipo] || (a.s.tipo === "espera" && b.s.tipo === "espera" ? a.s.cuando - b.s.cuando : b.x.inicio - a.x.inicio))).map(({ x }) => x);
   const c = casos.find((x) => x.id === id) ?? orden[0];
-  const detalle = (x: Estado) => ("motivo" in x ? x.motivo : x.tipo === "espera" ? `Próximo mensaje: ${cuando(x.cuando, reloj)}` : flujo(c!.flujo).pasos[x.paso].objetivo);
+  const detalle = (x: Estado) => ("motivo" in x ? x.motivo : x.tipo === "espera" ? `Próximo mensaje: ${cuando(x.cuando, reloj)}` : pasosDe(c!.flujo, config)[x.paso].objetivo);
   const f = c && flujo(c.flujo), e = c && estado(c), suyos = c ? envios.filter((x) => x.clave.startsWith(`${c.id}:`)) : [];
   return (
     <>
@@ -44,7 +45,7 @@ function EnMarcha() {
                 <button key={x.id} aria-pressed={x.id === c?.id} onClick={() => setId(x.id)}>
                   <span className="muestra"><Dibujo p={producto(x.productoId)} /></span>
                   <span className="crece"><b>{x.persona}</b><small>{flujo(x.flujo).nombre}</small></span>
-                  <span className="der"><span className={`ficha ${color}`}><I size={16} />{t}</span><small>{s.tipo === "espera" ? cuando(s.cuando, reloj) : `${x.enviados.length} de ${flujo(x.flujo).pasos.length} enviados`}</small></span>
+                  <span className="der"><span className={`ficha ${color}`}><I size={16} />{t}</span><small>{s.tipo === "espera" ? cuando(s.cuando, reloj) : `${x.enviados.length} de ${pasosDe(x.flujo, config).length} enviados`}</small></span>
                 </button>
               );
             })}
@@ -54,7 +55,7 @@ function EnMarcha() {
         {!c || !f || !e ? <section className="vidrio panel"><p>No hay nadie en esta lista.</p></section> : <section className="vidrio panel pila">
           <div><h2>{c.persona}</h2><small>{f.nombre} · {(c.canal ?? f.canal) === "correo" ? "Correo" : "WhatsApp"}</small></div>
           <p>{detalle(e)}</p>
-          <ol className="pasos">{f.pasos.map((p, i) => <li key={i}>{c.enviados.some((x) => x.paso === i) ? <Check size={17} /> : <Clock size={17} style={{ color: "var(--suave)" }} />}<span><b>{p.cuando}</b><br />{p.objetivo}</span></li>)}</ol>
+          <ol className="pasos">{pasosDe(f.id, config).map((p, i) => <li key={i}>{c.enviados.some((x) => x.paso === i) ? <Check size={17} /> : <Clock size={17} style={{ color: "var(--suave)" }} />}<span><b>{p.cuando}</b><br />{p.objetivo}</span></li>)}</ol>
           {suyos.map((m) => <div key={m.clave}><div className="globito agente" style={{ maxWidth: "100%" }}>{m.texto}</div><small>{cuando(m.cuando, reloj)}{m.fallo && " · No salió"}</small></div>)}
           <div className="fila envuelve">
             {(e.tipo === "espera" || e.tipo === "listo" || e.tipo === "aprobar") && <button className="boton fuerte" onClick={() => enviarCaso(c.id)}>{e.tipo === "aprobar" ? "Aprobar y enviar" : "Enviar ahora"}</button>}
@@ -74,31 +75,6 @@ function EnMarcha() {
   );
 }
 
-const MUESTRA = (flujo: FlujoId): Caso => ({ id: "muestra", persona: "Carolina P.", flujo, productoId: FICHA.muestras.simulados[0], inicio: 0, enviados: [], permiso: true });
-function Catalogo() {
-  const { apagados, salida, alternarFlujo, config } = useEstado();
-  return (
-    <>
-      {([["venta", "Para vender", "Solo a quien dio permiso, con tope semanal y nunca con un reclamo abierto."], ["servicio", "Para acompañar", "Información sobre su propio pedido."]] as const).map(([tipo, titulo, sub]) => (
-        <section key={tipo} className="vidrio panel">
-          <h2>{titulo}</h2><p className="nota">{sub}</p>
-          <ul className="lista" style={{ marginTop: 14 }}>
-            {FLUJOS.filter((f) => f.tipo === tipo).map((f) => (
-              <li key={f.id} className="flujo">
-                <div><h3>{f.nombre}</h3><small>Empieza: {f.parte.toLowerCase()}</small></div>
-                <div><ol>{f.pasos.map((p, i) => <li key={i}><b>{p.cuando}</b> {p.objetivo}</li>)}</ol>
-                  <details><summary>Leer lo que escribe</summary>{f.pasos.map((p, i) => <div key={i} className="globito agente" style={{ maxWidth: "100%", marginBottom: 8 }}>{p.texto(MUESTRA(f.id), config)}</div>)}</details></div>
-                <small>Para: {f.termina.toLowerCase()}</small>
-                <Interruptor id={`f-${f.id}`} nombre={f.nombre} activo={!apagados.includes(f.id)} alCambiar={() => alternarFlujo(f.id)} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-    </>
-  );
-}
-
 type Parte = "marcha" | "flujos" | "carritos";
 export function Acciones() {
   const [parte, setParte] = useState<Parte>("marcha");
@@ -106,9 +82,9 @@ export function Acciones() {
     <>
       <header className="cabeza">
         <div><h1>Seguimientos que saben cuándo parar</h1><p>Recupera ventas y acompaña cada pedido, sin perseguir a nadie.</p></div>
-        <Segmento nombre="Ver" valor={parte} alCambiar={setParte} opciones={[["marcha", "En marcha"], ["flujos", "Acciones"], ["carritos", "Carritos"]]} />
+        <Segmento nombre="Ver" valor={parte} alCambiar={setParte} opciones={[["marcha", "En marcha"], ["flujos", "Tiempos y mensajes"], ["carritos", "Carritos"]]} />
       </header>
-      {parte === "marcha" ? <EnMarcha /> : parte === "flujos" ? <Catalogo /> : <Carritos />}
+      {parte === "marcha" ? <EnMarcha /> : parte === "flujos" ? <Mensajes /> : <Carritos />}
     </>
   );
 }

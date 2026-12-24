@@ -14,5 +14,5 @@ export default async function Pagina() {
   if (!yo) redirect("/ingresar");
   const b = await base();
   const [datos, ficha] = await Promise.all([leerPanel(b, yo, Date.now()), ponerFicha(b)]);
-  return <App ficha={ficha} servidor={{ datos, acciones: { refrescar: a.refrescar, revisar: a.revisar, enviar: a.enviar, marcar: a.marcar, flujo: a.flujo, config: a.config, invitar: a.invitar, acceso: a.cambiarAcceso, tomar: a.tomar, hablar: a.hablar, responderChat: a.responderChat, estadoChat: a.estadoChat, resolver: a.resolver, quitar: a.quitar, olvidar: a.olvidar, informar: a.informar, resolverMejora: a.resolverMejora, conexion: a.conexion, comprobar: a.comprobar, hecha: a.hecha, traer: a.traer, comparar: a.comparar, salir: a.salir } }} />;
+  return <App ficha={ficha} servidor={{ datos, acciones: { refrescar: a.refrescar, revisar: a.revisar, enviar: a.enviar, marcar: a.marcar, flujo: a.flujo, config: a.config, invitar: a.invitar, acceso: a.cambiarAcceso, tomar: a.tomar, hablar: a.hablar, responderChat: a.responderChat, estadoChat: a.estadoChat, resolver: a.resolver, quitar: a.quitar, olvidar: a.olvidar, informar: a.informar, resolverMejora: a.resolverMejora, conexion: a.conexion, comprobar: a.comprobar, hecha: a.hecha, plantillas: a.plantillas, traer: a.traer, comparar: a.comparar, salir: a.salir } }} />;
 }

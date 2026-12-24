@@ -1,9 +1,10 @@
 // Convierte los avisos de la tienda en personas, carritos, pedidos y seguimientos.
 // Los avisos pueden llegar repetidos o en desorden: el resultado depende de los hechos, nunca del orden de llegada.
 import { diasHabiles } from "./calendario.ts";
+import type { Pendiente } from "./agente.ts";
 import type { Canal } from "./conexiones.ts";
 import { PLAZOS, PRODUCTOS, producto } from "./datos.ts";
-import { flujo, type Caso, type FlujoId } from "./seguimientos.ts";
+import { flujo, SIEMPRE, type Caso, type FlujoId } from "./seguimientos.ts";
 
 const HORA = 3_600_000;
 const DIA = 24 * HORA;
@@ -264,7 +265,8 @@ function persona(t: Tienda, e: Evento, v: number, x: Extras, borradas: string[],
   if (fresco && !e.tema.startsWith("customers_")) p.version = cv;
 
   // Permisos. Una respuesta explícita manda; la casilla del checkout solo suma, y vale desde que se marcó.
-  const explicito = (y: Datos | undefined) => y && { si: y.state === "subscribed", desde: fecha(y.consent_updated_at ?? y.updated_at) ?? v };
+  // "No suscrita" sin fecha es que nadie le preguntó, no que haya dicho que no.
+  const explicito = (y: Datos | undefined) => y && !(y.state === "not_subscribed" && !y.consent_updated_at) && { si: y.state === "subscribed", desde: fecha(y.consent_updated_at ?? y.updated_at) ?? v };
   const correo = explicito(d.email_marketing_consent ?? c.email_marketing_consent), wa = explicito(d.whats_app_marketing_consent ?? c.whats_app_marketing_consent);
   if (correo && correo.desde >= p.correoDesde) Object.assign(p, { permisoCorreo: correo.si, correoDesde: correo.desde });
   const casilla = fecha(d.created_at) ?? v;
@@ -347,13 +349,18 @@ export function alertaPedido(p: Pedido, despachos: Despacho[], ahora: number): A
 }
 
 // ---------- Seguimientos ----------
-/** Elige por dónde escribir. WhatsApp siempre exige permiso; el correo, solo para vender. */
-export function contacto(p: Pick<Persona, "correo" | "telefono" | "permisoCorreo" | "permisoWhatsapp">, id: FlujoId): { canal: Canal; permiso: boolean; sinContacto: boolean } {
+/**
+ * Elige por dónde escribir. WhatsApp siempre exige permiso: es regla de Meta. Por correo, vender también lo exige, salvo a quien
+ * dejó su carrito o checkout botado: a esa persona se le escribe siempre por esa compra, a menos que antes haya pedido que no.
+ */
+export function contacto(p: Pick<Persona, "correo" | "telefono" | "permisoCorreo" | "permisoWhatsapp"> & { correoDesde?: number }, id: FlujoId, referencia = ""): { canal: Canal; permiso: boolean; sinContacto: boolean; dejoSuCompra?: true } {
   const f = flujo(id), venta = f.tipo === "venta";
   const sirve = (c: Canal) => (c === "correo" ? !!p.correo && (!venta || p.permisoCorreo) : !!p.telefono && p.permisoWhatsapp);
   const otro: Canal = f.canal === "correo" ? "whatsapp" : "correo";
-  const canal = sirve(f.canal) ? f.canal : sirve(otro) ? otro : f.canal;
-  return { canal, permiso: sirve(canal), sinContacto: !venta && !sirve(canal) };
+  const canal = sirve(f.canal) ? f.canal : sirve(otro) ? otro : undefined;
+  // Con los carritos armados en el chat ya se le preguntó: si no aceptó, no se insiste.
+  if (!canal && SIEMPRE.includes(id) && p.correo && !p.correoDesde && !referencia.startsWith("chat-")) return { canal: "correo", permiso: false, sinContacto: false, dejoSuCompra: true };
+  return { canal: canal ?? f.canal, permiso: !!canal, sinContacto: !canal && (!venta || (SIEMPRE.includes(id) && !p.correo)) };
 }
 
 /** Crea los seguimientos que corresponden a los hechos y cierra los que ya no. */
@@ -414,7 +421,7 @@ export function sincronizar(t: Tienda, x: Extras) {
   for (const d of debe.values()) if (!cierre.has(clave(d.flujo, d.referencia))) t.casos.push({ id: x.nuevoId(), persona: "", enviados: [], permiso: false, ...d });
   for (const c of t.casos) {
     const p = t.personas.find((y) => y.id === c.personaId);
-    if (p) Object.assign(c, { persona: p.nombre, baja: p.baja, reclamo: p.reclamo, ...contacto(p, c.flujo) });
+    if (p) Object.assign(c, { persona: p.nombre, baja: p.baja, reclamo: p.reclamo, dejoSuCompra: undefined, ...contacto(p, c.flujo, c.referencia) });
   }
 }
 
@@ -449,6 +456,13 @@ export function fichaPedido(p: Pedido, despachos: Despacho[], nombre: string, ah
     alerta: alertaPedido(p, despachos, ahora)?.tipo,
     resumen: [`Pedido ${p.numero}: ${productos}.`, estado[etapa], activo && `Lleva ${van} ${van === 1 ? "día hábil" : "días hábiles"} de un máximo de ${PLAZOS.total} días hábiles.`, activo && num && `Número de seguimiento: ${num}.`].filter(Boolean).join(" "),
   };
+}
+
+/** Lo último que esta persona dejó sin pagar en la semana, listo para retomarlo en la conversación. */
+export function pendienteDe(suyos: Caso[], carrito: (ref: string) => Pick<Carrito, "productos" | "total" | "enlace"> | undefined, ahora: number): Pendiente | null {
+  const c = suyos.filter((x) => ["checkout", "carrito"].includes(x.flujo) && !x.compro && !x.cerrado && x.referencia && ahora - x.inicio < 7 * DIA).sort((a, b) => b.inicio - a.inicio)[0];
+  const k = c && carrito(c.referencia!);
+  return k?.productos.length ? { productos: k.productos.map((l) => producto(l.sku).precio ? producto(l.sku).nombre + (l.cantidad > 1 ? ` × ${l.cantidad}` : "") : l.nombre).join(", "), lineas: k.productos.filter((l) => PRODUCTOS.some((p) => p.id === l.sku)).map((l) => ({ id: l.sku, n: l.cantidad })), total: k.total, ...(k.enlace && { enlace: k.enlace }) } : null;
 }
 
 /** `vistas` guarda quién tomó cada atraso, con la clave "pedido:tipo". */

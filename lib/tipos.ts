@@ -10,7 +10,15 @@ export interface Config {
   maxMensajesSemana: number;
   grupoControl: number; // porcentaje de carritos que no se contactan, para poder medir
   habilidades: Record<Habilidad, boolean>;
+  vendedora: string; // el nombre con que se presenta
+  /** Tiempos y textos que el dueño cambió. Lo que no está aquí queda de fábrica. */
+  planes: Partial<Record<FlujoId, PasoPlan[]>>;
 }
+
+export type FlujoId = "pago" | "checkout" | "carrito" | "confirmacion" | "viaje" | "entrega" | "uso" | "resena" | "recompra" | "stock" | "dormido";
+export type Espera = { horas: number } | { habiles: number };
+/** `rebaja` reemplaza a `texto` cuando la persona dijo que era caro y las reglas dejan bajar el precio. */
+export interface PasoPlan { espera: Espera; texto: string; rebaja?: string }
 
 export type Habilidad =
   | "asesorar" | "recuperar" | "pedidos" | "descuentos"
@@ -33,6 +41,8 @@ export interface Producto {
   excluidoDescuento?: boolean;
   dura?: number; // días que alcanza, si se acaba
   shopify?: string; // número del producto en Shopify
+  vende?: string; // por qué conviene, escrito por el dueño: es lo único que el agente puede prometer del producto
+  combina?: string; // con qué otro producto va bien
   variante?: string; // número de su única variante: con ella se arma el enlace para pagar
   antes?: { pregunta: string; opciones: { nombre: string; reconoce: string; detalle: string }[] }; // lo que hay que saber antes de venderlo
 }
@@ -57,6 +67,10 @@ export interface Contexto {
   descuentoPedido?: number;
   producto?: Producto;
   consentimiento?: boolean;
+  /** Dejó su correo en el checkout, no terminó y nunca pidió que no le escriban. */
+  dejoSuCompra?: boolean;
+  /** Es el primer mensaje por un carrito o checkout que dejó botado: sale siempre. */
+  siempre?: boolean;
   reclamoAbierto?: boolean;
   mensajesEstaSemana?: number;
   hora?: number;

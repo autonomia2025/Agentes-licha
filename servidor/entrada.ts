@@ -78,7 +78,7 @@ export async function recibirAvisoCorreo(b: Base, e: { type?: string; data?: Nod
     for (const para of [d.to].flat().filter((x) => typeof x === "string")) {
       const correo = para.toLowerCase();
       if (e.type === "email.complained") await recibir(b, { id: `baja-${randomUUID()}`, tema: "chat/baja", ocurrido: ahora, datos: { email: correo } });
-      else await b.q("update personas set permiso_correo = false where correo = $1", [correo]);
+      else await b.q("update personas set permiso_correo = false, correo_desde = greatest(correo_desde, $2) where correo = $1", [correo, new Date(ahora)]);
       await b.q("insert into registro (quien, accion, detalle, persona_id) select 'Correo', $1, correo, id from personas where correo = $2", [e.type === "email.bounced" ? "Un correo rebotó" : "Marcó un correo como no deseado", correo]);
     }
     return null;

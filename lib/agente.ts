@@ -1,6 +1,7 @@
 // El agente que conversa. El "cerebro" (hoy reglas simples, después un modelo de IA) lee y propone;
 // las herramientas deciden con lib/politicas.ts, y lib/guardia.ts revisa cada respuesta antes de que salga.
-import { producto } from "./datos.ts";
+import { pesos, producto } from "./datos.ts";
+import { descuentoPosible } from "./politicas.ts";
 import { revisarTexto } from "./guardia.ts";
 import { HERRAMIENTAS, type Mesa, type NombreHerramienta, type Resultado } from "./herramientas.ts";
 import type { Saber } from "./negocio.ts";
@@ -20,10 +21,18 @@ export interface Conversacion {
   contacto: { nombre?: string; correo?: string; telefono?: string }; permisos: ("correo" | "whatsapp")[];
   turno: number; intentos: number; porConfirmar?: { accion: string; clave: string; turno: number };
   pedidos: string[]; // números que esta conversación puede ver
+  /** Lo que dejó sin pagar, para retomarlo desde ahí. */
+  pendiente?: Pendiente;
+  /** Por qué no compra, según lo que contó. */
+  freno?: { motivo: Freno; detalle?: string };
+  sugeridos?: string[]; // complementos que ya se le ofrecieron: no se insiste
   hechos: string[]; // datos ciertos que el agente puede repetir
   memoria: Record<string, unknown>;
   creada: number; actualizada: number;
 }
+export interface Pendiente { productos: string; lineas: { id: string; n: number }[]; total: number; enlace?: string }
+export const FRENOS = { precio: "Lo encontró caro", envio: "El envío o la demora", confianza: "No conoce la tienda", pago: "Un problema para pagar", producto: "No sabe si le sirve", tiempo: "Lo quiere pensar", otro: "Otro motivo" } as const;
+export type Freno = keyof typeof FRENOS;
 export const conversacionNueva = (id: string, canal: CanalChat, ahora: number, x: Partial<Conversacion> = {}): Conversacion => ({
   id, canal, nombre: "Visita web", estado: "agente", mensajes: [], carrito: [], descuentos: {}, alternativas: [], contacto: {}, permisos: [],
   turno: 0, intentos: 0, pedidos: [], hechos: [], memoria: {}, creada: ahora, actualizada: ahora, ...x,
@@ -55,6 +64,10 @@ export interface Mundo {
   pedidos(personaId: string): Promise<Ficha[]>;
   /** Enlace para pagar lo que hay en el carrito. Solo existe con la tienda real. */
   enlacePago?(c: Conversacion): Promise<string | null>;
+  /** La página de un producto. */
+  enlaceProducto?(id: string): string | null;
+  /** El carrito o checkout que esta persona dejó sin pagar. */
+  pendiente?(personaId: string): Promise<Pendiente | null>;
 }
 
 export interface Lectura { conv: Conversacion; entrada: string; tono: Tono; config: Config; saber: Saber[]; correccion?: string; borrador?: string }
@@ -64,8 +77,8 @@ export type Cerebro = (x: Lectura, usar: Usar) => Promise<Dicho>;
 
 const MAX_USOS = 8, MAX_TURNOS = 60;
 const FIJOS = {
-  pausa: "Ahora te va a atender una persona del equipo. Deja tu mensaje y te responden por aquí.",
-  falla: "Prefiero que esto lo vea una persona del equipo. Ya le pasé la conversación para que no tengas que repetir nada.",
+  pausa: "Te va a responder alguien del equipo. Déjame tu mensaje por acá y te contestan 😊",
+  falla: "Prefiero que esto lo vea alguien del equipo para no equivocarme. Ya le pasé la conversación, así no tienes que repetir nada.",
 };
 
 /** Mensajes del cliente que todavía no tienen respuesta. */
@@ -94,6 +107,20 @@ export async function atender(previa: Conversacion, mundo: Mundo, cerebro: Cereb
   };
   if (!mundo.config.activo) return aPersona("El agente está en pausa", FIJOS.pausa);
   if (conv.turno > MAX_TURNOS) return aPersona("La conversación se alargó demasiado", FIJOS.falla);
+
+  // Lo que dejó sin pagar solo se le cuenta a quien ya se sabe que es: su WhatsApp, su correo o su identidad comprobada.
+  if (mundo.pendiente && !conv.carrito.length && (conv.verificado || (conv.personaId && conv.canal !== "web"))) {
+    const p = await mundo.pendiente(conv.verificado ?? conv.personaId!);
+    conv.pendiente = p ?? undefined;
+    const h = p && `Dejó sin pagar: ${p.productos}, por ${pesos(p.total)}.${p.enlace ? ` Enlace para retomarlo: ${p.enlace}` : ""}`;
+    if (h && !conv.hechos.includes(h)) conv.hechos.push(h);
+    // Si el mensaje que está contestando ya le ofreció una rebaja, se le respeta.
+    const l = p?.lineas[0], ofrecido = l && Number(/(\d{1,2})%/.exec(conv.mensajes.findLast((m) => m.de === "agente" && !m.pasos)?.texto ?? "")?.[1]);
+    if (l && ofrecido && !conv.descuentos[l.id] && ofrecido <= descuentoPosible(producto(l.id), mundo.config)) {
+      conv.descuentos[l.id] = ofrecido;
+      conv.hechos.push(`Ya le ofreciste ${ofrecido}% de descuento en ${producto(l.id).nombre}: queda en ${pesos(producto(l.id).precio * (1 - ofrecido / 100))}.`);
+    }
+  } else if (conv.carrito.length) conv.pendiente = undefined;
 
   let usos = 0;
   const usar: Usar = async (nombre, datos = {}) => {
@@ -144,6 +171,8 @@ export function resumir(c: Conversacion): string[] {
     primero && `Partió diciendo: “${primero.length > 90 ? `${primero.slice(0, 90)}…` : primero}”`,
     c.verificado ? `Identidad comprobada${c.pedidos.length ? `, pedido ${c.pedidos.join(" y ")}` : ""}.` : c.intentos > 0 ? "No logró comprobar su identidad." : null,
     c.carrito.length ? `En su carrito: ${c.carrito.map((i) => producto(i.id).nombre + (i.n > 1 ? ` × ${i.n}` : "")).join(", ")}.` : null,
+    c.pendiente && !c.carrito.length ? `Dejó sin pagar: ${c.pendiente.productos}, por ${pesos(c.pendiente.total)}.` : null,
+    c.freno ? `Por qué no compra: ${FRENOS[c.freno.motivo].toLowerCase()}${c.freno.detalle ? ` (“${c.freno.detalle}”)` : ""}.` : null,
     c.contacto.correo || c.contacto.telefono ? `Dejó ${[c.contacto.correo, c.contacto.telefono].filter(Boolean).join(" y ")}.` : null,
   ].filter((x): x is string => !!x);
 }

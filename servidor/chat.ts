@@ -1,6 +1,6 @@
 // El chat que ve cualquiera en la página de la tienda. Público: con límites, y sin entregar nada interno.
 import { createHash, randomUUID } from "node:crypto";
-import { FICHA, pesos, producto, TIENDA } from "../lib/datos.ts";
+import { CONFIG_INICIAL, FICHA, pesos, producto, saludo, TIENDA } from "../lib/datos.ts";
 import type { Conversacion } from "../lib/agente.ts";
 import type { Base } from "./base.ts";
 import { hablar } from "./conversaciones.ts";
@@ -24,7 +24,7 @@ export async function presentar(b: Base) {
   if (!abierta(await leerConexiones(b.q), "chat")) return { abierto: false };
   const [a] = await b.q("select config from ajustes");
   const color = (c: "boton" | "sobre-boton" | "acento", otro: [string, string]) => FICHA.colores?.[c] ?? otro;
-  return { abierto: true, nombre: TIENDA, saludo: FICHA.voz.saludo[(a?.config?.tono ?? "cercano") as "cercano"], ideas: FICHA.asesoria.pregunta ? ["Ayúdame a elegir", "¿Dónde está mi pedido?"] : ["¿Dónde está mi pedido?"],
+  return { abierto: true, nombre: { ...CONFIG_INICIAL, ...a?.config }.vendedora, tienda: TIENDA, saludo: saludo({ ...CONFIG_INICIAL, ...a?.config }), ideas: FICHA.asesoria.pregunta ? ["Ayúdame a elegir", "¿Dónde está mi pedido?"] : ["¿Dónde está mi pedido?"],
     colores: { boton: color("boton", ["#1d5c78", "#8fd0ec"]), sobre: color("sobre-boton", ["#ffffff", "#08212d"]), acento: color("acento", ["#1d5c78", "#9bd8f0"]) } };
 }
 

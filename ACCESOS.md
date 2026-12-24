@@ -51,7 +51,7 @@ Antes de encenderla se corre la batería de conversaciones (`npm run bateria-ia`
 
 - `KAPSO_API_KEY`, `KAPSO_PHONE_NUMBER_ID`
 - Avisos a `https://PANEL/api/whatsapp`, en el webhook **del número** (tipo Kapso): `whatsapp.message.received` y `whatsapp.contact.marketing_preference_changed`. Su clave va en `KAPSO_WEBHOOK_SECRET`
-- Registrar las plantillas que muestra `npm run plantillas -- tienda.privada.json`
+- Los textos se mandan solos a aprobación de Meta. En Acciones, "Tiempos y mensajes", se ve si cada uno está aprobado. Antes hay que tener `PANEL_URL`, porque el botón "Seguir mi envío" pasa por el panel
 
 **7. Chat en la tienda.** Al comprobar "Chat en la tienda", el panel entrega la línea que se pega en el tema de Shopify. El botón aparece solo cuando el chat está encendido.
 
@@ -64,4 +64,4 @@ No hay que entregar claves todavía, pero estos trámites dependen de terceros:
 | Portafolio de Meta del negocio y número de WhatsApp | Meta puede pedir verificaciones. Kapso se conecta sobre [esa cuenta](https://docs.kapso.ai/docs/getting-started/connect-whatsapp) |
 | Plantillas de WhatsApp | Meta revisa cada una y puede tardar [hasta 24 horas](https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/template-review/), o rechazarla |
 | Plan de Shopify | Leer checkouts abandonados exige [acceso a datos protegidos](https://shopify.dev/changelog/posts/abandonedcheckouturl-now-requires-level-2-protected-customer-data-access) y plan Grow o superior |
-| Permisos de correo y WhatsApp en el checkout | Son [dos opciones distintas](https://changelog.shopify.com/posts/collect-whatsapp-marketing-consent-at-checkout) en Shopify, Configuración, Checkout. Sin permiso no se puede recuperar a nadie. Mientras antes se activen, más contactos habrá |
+| Permisos de correo y WhatsApp en el checkout | Son [dos opciones distintas](https://changelog.shopify.com/posts/collect-whatsapp-marketing-consent-at-checkout) en Shopify, Configuración, Checkout. Sin el de WhatsApp, el carrito se recupera solo por correo. Mientras antes se activen, más contactos habrá |

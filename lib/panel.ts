@@ -36,6 +36,7 @@ export interface AccionesPanel {
   conexion(id: Puerta, si: boolean): Promise<Respuesta>;
   comprobar(id: Puerta): Promise<Respuesta>;
   hecha(id: string): Promise<Respuesta>;
+  plantillas(): Promise<Respuesta>;
   traer(): Promise<Respuesta>;
   comparar(): Promise<Respuesta>;
   salir(): Promise<Respuesta>;

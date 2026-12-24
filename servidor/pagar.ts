@@ -9,12 +9,21 @@ import { crearDescuento } from "./shopify.ts";
 import { leerAjustes } from "./seguimientos.ts";
 import { decidir } from "../lib/politicas.ts";
 
+const armar = (lineas: { p?: { variante?: string }; n: number }[]) => `${web("TIENDA_URL")}/cart/${lineas.map((l) => `${l.p!.variante}:${l.n}`).join(",")}`;
+export const enlaceProducto = (id: string) => { const p = PRODUCTOS.find((q) => q.id === id); return web("TIENDA_URL") && p?.shopify ? `${web("TIENDA_URL")}/products/${p.id}` : null; };
+/** Un enlace que arma de nuevo un carrito ya dejado. Sirve en cualquier teléfono: no depende de dónde lo armó. */
+export function enlaceCarrito(productos: { sku: string; cantidad: number }[]): string | null {
+  const lineas = productos.map((l) => ({ p: PRODUCTOS.find((q) => q.id === l.sku), n: l.cantidad }));
+  if (!web("TIENDA_URL") || !lineas.length) return null;
+  return lineas.every((l) => l.p?.variante) ? armar(lineas) : enlaceProducto(productos[0].sku);
+}
+
 export async function enlacePago(b: Base, c: Conversacion, ahora: number): Promise<string | null> {
   const x = await leerConexiones(b.q), tienda = web("TIENDA_URL");
   if (!x.real || !tienda) return null;
   const lineas = c.carrito.map((i) => ({ p: PRODUCTOS.find((q) => q.id === i.id), n: i.n }));
   const sin = lineas.find((l) => !l.p?.variante);
-  if (sin) return sin.p ? `${tienda}/products/${sin.p.id}` : null; // hay que elegir algo en la página
+  if (sin) return sin.p ? enlaceProducto(sin.p.id) ?? `${tienda}/products/${sin.p.id}` : null; // hay que elegir algo en la página
   const codigos: string[] = [], config = reglasDe((await leerAjustes(b.q)).config, x);
   for (const [id, porcentaje] of Object.entries(c.descuentos)) {
     const p = producto(id);
@@ -27,5 +36,5 @@ export async function enlacePago(b: Base, c: Conversacion, ahora: number): Promi
     await crearDescuento(b, { codigo, producto: p.shopify, porcentaje, ahora });
     codigos.push(codigo);
   }
-  return `${tienda}/cart/${lineas.map((l) => `${l.p!.variante}:${l.n}`).join(",")}${codigos.length ? `?discount=${codigos.join(",")}` : ""}`;
+  return `${armar(lineas)}${codigos.length ? `?discount=${codigos.join(",")}` : ""}`;
 }

@@ -11,6 +11,8 @@ Agente de ventas y atención para una tienda Shopify que vende por dropshipping.
 | Panel y chat de demostración | Hecho, con datos ficticios |
 | Reglas: descuentos, permisos, mensajes, reembolsos | Hecho y probado |
 | Motor de seguimientos: 11 acciones, horario, topes y freno | Hecho y probado, con mensajes simulados |
+| Recuperar carritos: siempre, con el tiempo y el texto que ponga el dueño | Hecho y probado, con mensajes simulados |
+| Agente de ventas chilena: retoma la compra, manda enlaces, entiende qué frena | Hecho y probado, con respuestas simuladas |
 | Cálculo de ventas extra | Hecho y probado, sin datos reales |
 | Base de datos, ingreso con clave y permisos | Hecho y probado en local, con personas inventadas |
 | Tienda simulada, etapas de cada cliente y atrasos | Hecho y probado con 100 recorridos inventados |
@@ -40,7 +42,15 @@ Primero se construye todo con servicios simulados. Las cuentas y claves del due�
 - Pedido confirmado, en viaje, entrega fallida y primeros días de uso.
 - Enviar ahora, aprobar, tomar el caso y pausar.
 
-**Termina cuando:** las pruebas demuestran que nunca escribe de noche, repetido, sin permiso ni a quien reclamó. **Hecho.**
+**Termina cuando:** las pruebas demuestran que nunca escribe de noche, repetido, a quien pidió que no, ni a quien reclamó. **Hecho.**
+
+Cómo se recupera un carrito:
+
+- A quien deja el checkout o el carrito botado, y sabemos quién es, **se le escribe siempre**. No se apaga por separado: solo con "Recuperar carritos" o pausando el agente. El dueño decide el tiempo y el texto en Acciones, "Tiempos y mensajes". Parte en 2 y 24 horas, y se puede dejar entre 1 y 4 mensajes.
+- El primer mensaje no espera turno detrás de otras ventas ni cuenta para el tope semanal.
+- Se detiene si compra, responde, reclama o pide no recibir más. A quien rechazó los correos o se dio de baja no se le escribe nunca.
+- El mensaje lleva el enlace a su propia compra. Si contesta, el agente ya sabe qué dejó y sigue desde ahí. Si le ofreció una rebaja, el enlace nuevo la incluye.
+- Cuando el transportista marca la entrega se avisa que llegó, y a los 2 días se pregunta cómo le fue.
 
 ## Fase 2. Base de datos e ingreso
 
@@ -79,6 +89,9 @@ Cómo quedó:
 - El agente propone y las reglas deciden. Antes de salir, cada respuesta se revisa: precios, plazos y promesas sin respaldo no se envían.
 - Un pedido se muestra solo si calzan el número y el correo. Tras 5 intentos fallidos con un correo, ese correo se bloquea por 24 horas.
 - Cancelar, cambiar una dirección o devolver exige que el cliente confirme y que una persona apruebe.
+- Habla como una chilena cercana y se presenta con su nombre. No anuncia que es una inteligencia artificial, pero si se lo preguntan dice la verdad. No inventa una vida propia ("yo la uso").
+- Vende con método: entiende la necesidad, recomienda una cosa, averigua qué frena la compra, ofrece un solo complemento y manda el enlace. "Por qué no compran" junta esos motivos en Mejoras.
+- "¿Cuándo llega mi pedido?": en la web pide número y correo; por WhatsApp reconoce el número desde el que compró.
 - Si no sabe algo, te pregunta. Tu respuesta puede quedar guardada para la próxima vez.
 - Si una persona toma la conversación, el agente se calla hasta que se la devuelvan.
 
@@ -125,8 +138,11 @@ Cómo quedó:
 - Sin IA encendida nadie finge: la conversación pasa a una persona.
 - Con clientes reales, el nivel "avanzado" trabaja como "controlado" hasta la fase 7.
 
+- Los textos de WhatsApp se mandan solos a aprobación de Meta cuando el dueño los cambia. Mientras uno está en revisión, no sale por WhatsApp.
+
 Falta comprobar con cuentas reales:
 
+- Que Meta apruebe los textos de WhatsApp, y el formato del botón con enlace.
 - WhatsApp de punta a punta con un número real. El formato sigue la documentación pública de Kapso, revisada el 24 de diciembre de 2026, incluidos los clientes que ocultan su número.
 - Qué modelo de IA usar: se elige con la batería, según aciertos y costo.
 - Los textos de la aduana que manda el transportista.
@@ -147,12 +163,16 @@ Falta comprobar con cuentas reales:
 | --- | --- | --- |
 | Garantía que se cumple | Fase 6 | El agente no la confirma ni la niega: te pregunta y responde lo que tú digas |
 | Plazo de entrega que se comunica | Fase 5 | El publicado en la política de envío; el dueño debe confirmarlo |
+| Escribir por correo a quien dejó su checkout sin haber respondido sobre publicidad | Fase 6 | Se le escribe, diciendo por qué y con un enlace para no recibir más. El dueño debe confirmarlo con quien lo asesore en lo legal |
+| Nombre de la vendedora | Fase 5 | "Sofía" |
+| Por qué conviene cada producto y con qué combina | Fase 5 | El agente vende solo con lo publicado |
+| Otra app que ya escriba por carritos abandonados | Fase 7 | Hay que apagarla antes, para no escribir doble |
 | Costo de cada producto | Fase 6 | No se ofrece ningún descuento |
 | Condiciones de las promociones publicadas | Fase 5 | El agente pregunta al equipo |
 | Nombres cortos de los productos | Fase 5 | Provisorios en la ficha |
 | Ingredientes y advertencias de cada producto | Fase 6 | El agente no responde dudas de salud |
 | Plazos para avisar un atraso | Fase 5 | 2 días hábiles para despachar, 7 sin movimientos, 5 en aduana y 3 en reparto |
-| Activar el permiso de WhatsApp y de correo en el checkout | Fase 6, mejor antes | Sin permiso de WhatsApp se usa solo el correo |
+| Activar el permiso de WhatsApp y de correo en el checkout | Fase 6, mejor antes | Sin permiso de WhatsApp, el carrito se recupera solo por correo |
 | Días de retracto y plazo de devolución | Fase 6 | Toda devolución la decide una persona |
 | Formas de pago, cuotas y boleta | Fase 5 | El agente pregunta al equipo |
 | Horario en que responde una persona | Fase 5 | El publicado en la tienda; el agente no promete una hora |

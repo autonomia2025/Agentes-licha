@@ -2,12 +2,12 @@
 import { atender, conversacionNueva, escribirPersona, type Conversacion, type Efecto, type Solicitud } from "./agente.ts";
 import { cerebroSimulado } from "./cerebro-simulado.ts";
 import { mensajeriaSimulada, type Envio } from "./conexiones.ts";
-import { guiones } from "./conversaciones-simuladas.ts";
+import { guiones, type Guion } from "./conversaciones-simuladas.ts";
 import { avisarCarrito } from "./herramientas.ts";
 import { aplicarEfectos, mundoEnMemoria } from "./mundo.ts";
 import type { Saber } from "./negocio.ts";
 import { resolver } from "./resolver.ts";
-import { procesar, type FlujoId } from "./seguimientos.ts";
+import { procesar, SIEMPRE, type FlujoId } from "./seguimientos.ts";
 import { avisos, RELOJ_INICIAL, TAMANO } from "./tienda-simulada.ts";
 import { aplicar, fichaPedido, tiendaVacia, type Tienda } from "./tienda.ts";
 import type { Config } from "./tipos.ts";
@@ -64,12 +64,29 @@ export async function pensar(d: Demo, id: string, conf: Config, cuando = d.reloj
 /** Las conversaciones de muestra, respondidas por el agente. */
 export async function sembrar(d: Demo, conf: Config): Promise<Demo> {
   for (const [i, g] of guiones(d.reloj).entries()) {
+    if (g.carrito) { d = await contesta(d, `muestra-${i}`, g, conf); continue; }
     const p = g.correo ? d.tienda.personas.find((x) => x.correo === g.correo) : undefined;
     for (const [k, texto] of g.dice.entries()) {
       const cuando = d.reloj - (g.hace - k) * 60_000;
       d = decir(d, `muestra-${i}`, texto, { canal: g.canal, ...(p && { personaId: p.id, verificado: p.id, nombre: p.nombre }) }, cuando);
       d = (await pensar(d, `muestra-${i}`, conf, cuando))(d);
     }
+  }
+  return d;
+}
+
+/** Alguien responde el WhatsApp que le llegó por su carrito: el agente retoma desde ahí. */
+async function contesta(d: Demo, id: string, g: Guion, conf: Config): Promise<Demo> {
+  const x = d.tienda.casos.filter((c) => SIEMPRE.includes(c.flujo) && c.flujo !== "pago" && !c.compro && !c.cerrado && !c.baja && !c.reclamo && !d.chats.some((y) => y.personaId === c.personaId))
+    .map((c) => ({ c, m: d.envios.filter((e) => e.clave.startsWith(`${c.id}:`) && e.canal === g.canal).at(-1) })).filter((y) => y.m).sort((a, b) => b.m!.cuando - a.m!.cuando)[0];
+  if (!x) return d;
+  const { nombre } = d.tienda.personas.find((p) => p.id === x.c.personaId)!, de = { canal: g.canal, personaId: x.c.personaId, verificado: x.c.personaId, nombre };
+  d = poner(d, { ...conversacionNueva(id, g.canal, x.m!.cuando, de), mensajes: [{ de: "agente", texto: x.m!.texto, cuando: x.m!.cuando }] });
+  for (const [k, texto] of g.dice.entries()) {
+    const cuando = d.reloj - (g.hace - k) * 60_000;
+    d = decir(d, id, texto, {}, cuando);
+    d = aplicarA(d, d.chats.find((c) => c.id === id)!, [{ tipo: "evento", tema: "chat/respuesta", datos: { persona: x.c.personaId } }], cuando);
+    d = (await pensar(d, id, conf, cuando))(d);
   }
   return d;
 }

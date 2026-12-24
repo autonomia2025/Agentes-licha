@@ -21,7 +21,7 @@ for (const [nombre, abrir] of BASES) describe(`ficha en base ${nombre}`, () => {
     assert.equal((await b.q("select 1 from ajustes where ficha is not null")).length, 0);
   });
   test("la ficha se guarda, se lee y no pisa los ajustes que el dueño ya cambió", async () => {
-    const otra = { ...EJEMPLO, nombre: "Otra", productos: EJEMPLO.productos.slice(0, 7), muestras: { ...EJEMPLO.muestras, simulados: ["huila"] }, asesoria: { ...EJEMPLO.asesoria, reglas: [] } };
+    const otra = { ...EJEMPLO, nombre: "Otra", productos: EJEMPLO.productos.slice(0, 7).map((p) => ({ ...p, combina: undefined })), muestras: { ...EJEMPLO.muestras, simulados: ["huila"] }, asesoria: { ...EJEMPLO.asesoria, reglas: [] } };
     assert.deepEqual(await guardarFicha(b, otra), []);
     assert.deepEqual([FICHA.nombre, PRODUCTOS.length], ["Otra", 7]);
     await b.q("update ajustes set config = $1", [JSON.stringify({ ...CONFIG_INICIAL, descuentoMax: 3 })]);

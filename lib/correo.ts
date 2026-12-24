@@ -3,21 +3,21 @@ import { FICHA, TIENDA } from "./datos.ts";
 import type { FlujoId } from "./seguimientos.ts";
 
 const ASUNTO: Record<FlujoId, string> = {
-  pago: "Tu pedido quedó guardado", checkout: "¿Te ayudo con tu compra?", carrito: "Guardamos tu carrito", confirmacion: "Recibimos tu pedido", viaje: "Novedades de tu pedido", entrega: "No pudimos entregarte tu pedido",
-  uso: "¿Llegó todo bien?", resena: "¿Cómo te ha ido?", recompra: "Se te puede estar acabando", stock: "Volvió lo que buscabas", dormido: "¿Cómo has estado?",
+  pago: "Tu pedido quedó guardado", checkout: "Te faltó poquito", carrito: "Quedó algo en tu carrito", confirmacion: "Recibimos tu pedido", viaje: "Novedades de tu pedido", entrega: "No pudimos entregarte tu pedido",
+  uso: "Cómo te llegó?", resena: "Cómo te ha ido?", recompra: "Se te puede estar acabando", stock: "Volvió lo que buscabas", dormido: "Tanto tiempo!",
 };
 export const asuntoDe = (f: FlujoId) => ASUNTO[f];
 
 const limpio = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-export function armarCorreo(x: { texto: string; boton?: { texto: string; url: string }; baja?: string }): { text: string; html: string } {
+export function armarCorreo(x: { texto: string; boton?: { texto: string; url: string }; baja?: string; porque?: string; firma?: string }): { text: string; html: string } {
   const color = FICHA.colores?.boton?.[0] ?? "#1d5c78", letra = FICHA.colores?.["sobre-boton"]?.[0] ?? "#ffffff";
   const parrafos = x.texto.split(/\n+/).filter(Boolean);
-  const pie = x.baja ? "Recibes este correo porque aceptaste que te escribiéramos." : "Te escribimos por tu conversación o tu pedido.";
+  const pie = x.porque ? x.porque : x.baja ? "Recibes este correo porque aceptaste que te escribiéramos." : "Te escribimos por tu conversación o tu pedido.";
   return {
-    text: [x.texto, x.boton && `${x.boton.texto}: ${x.boton.url}`, `--\n${TIENDA}\n${pie}`, x.baja && `No recibir más correos de venta: ${x.baja}`].filter(Boolean).join("\n\n"),
+    text: [x.texto, x.boton && `${x.boton.texto}: ${x.boton.url}`, x.firma && `${x.firma}\n${TIENDA}`, `--\n${TIENDA}\n${pie}`, x.baja && `No recibir más correos de venta: ${x.baja}`].filter(Boolean).join("\n\n"),
     html: `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"></head><body style="margin:0;padding:24px 16px;font:16px/1.55 -apple-system,'Segoe UI',Roboto,Arial,sans-serif"><div style="max-width:560px;margin:auto">${
       parrafos.map((p) => `<p style="margin:0 0 16px">${limpio(p)}</p>`).join("")}${
-      x.boton ? `<p style="margin:24px 0"><a href="${limpio(x.boton.url)}" style="display:inline-block;padding:13px 24px;border-radius:24px;background:${color};color:${letra};text-decoration:none;font-weight:600">${limpio(x.boton.texto)}</a></p>` : ""
+      x.boton ? `<p style="margin:24px 0"><a href="${limpio(x.boton.url)}" style="display:inline-block;padding:13px 24px;border-radius:24px;background:${color};color:${letra};text-decoration:none;font-weight:600">${limpio(x.boton.texto)}</a></p>` : ""}${x.firma ? `<p style="margin:0 0 16px">${limpio(x.firma)}<br>${limpio(TIENDA)}</p>` : ""
     }<p style="margin:32px 0 0;font-size:13px;opacity:.75">${limpio(TIENDA)}<br>${pie}${x.baja ? `<br><a href="${limpio(x.baja)}" style="color:inherit">No recibir más correos de venta</a>` : ""}</p></div></body></html>`,
   };
 }

@@ -3,7 +3,7 @@ import type { CanalChat } from "./agente.ts";
 import { FICHA } from "./datos.ts";
 import { etapaReal, simular, TAMANO } from "./tienda-simulada.ts";
 
-export interface Guion { canal: CanalChat; correo?: string; hace: number; dice: string[] }
+export interface Guion { canal: CanalChat; correo?: string; hace: number; dice: string[]; /** Contesta el mensaje que le llegó por su carrito. */ carrito?: true }
 
 export function guiones(ahora: number, base = ahora): Guion[] {
   const usados = new Set<string>();
@@ -16,7 +16,8 @@ export function guiones(ahora: number, base = ahora): Guion[] {
   };
   const viaje = pedido("viaje"), aduana = pedido("aduana"), entregado = pedido("entregado"), preparando = pedido("preparando"), otro = pedido("viaje");
   const m = FICHA.muestras;
-  return [
+  const todos: (Guion | null)[] = [
+    { canal: "whatsapp", carrito: true, hace: 4, dice: ["hola! sii, es que lo encontré un poco caro", "ya, mándame el link porfa"] },
     { canal: "web", hace: 9, dice: [m.duda] },
     entregado && { canal: "correo", hace: 24, dice: ["Me llegó quebrado, qué lata", `pedido ${entregado.n}, compré con ${entregado.correo}`, "Quiero la devolución", "Sí, confirmo"] },
     { canal: "web", hace: 41, dice: [...m.compra, "así está bien", "soy Paula, paula@ejemplo.cl", "Sí, acepto"] },
@@ -25,5 +26,6 @@ export function guiones(ahora: number, base = ahora): Guion[] {
     aduana && { canal: "correo", hace: 110, dice: [`Llevo semanas esperando el pedido ${aduana.n}. Compré con ${aduana.correo}`] },
     otro && { canal: "web", hace: 150, dice: [m.rebaja, `y dime dónde está el pedido ${otro.n}`, "otro@ejemplo.cl"] },
     { canal: "web", hace: 190, dice: ["¿cuánto se demora el envío?", "gracias"] },
-  ].filter((g): g is Guion => !!g).reverse();
+  ];
+  return todos.filter((g) => !!g).reverse();
 }

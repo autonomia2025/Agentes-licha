@@ -20,6 +20,13 @@ export function Segmento<T extends string>({ valor, opciones, alCambiar, nombre 
   );
 }
 
+/** Muestra las direcciones como enlaces. Las de muestra no llevan a ninguna parte. */
+export function ConEnlaces({ texto }: { texto: string }) {
+  return <>{texto.split(/(https:\/\/[^\s<>"]*[^\s<>".,;:!?)])/).map((t, i) => (i % 2 === 0 ? t : t.startsWith("https://tienda.ejemplo/")
+    ? <span key={i} className="link" title="Enlace de muestra">{t.replace("https://", "")}</span>
+    : <a key={i} className="link" href={t} target="_blank" rel="noopener noreferrer">{t.replace("https://", "")}</a>))}</>;
+}
+
 /** Ilustraciones propias: luz desde arriba a la izquierda. */
 export function Dibujo({ p }: { p: Pick<Producto, "dibujo" | "color" | "nombre" | "imagen"> }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");

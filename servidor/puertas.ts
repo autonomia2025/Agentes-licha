@@ -14,6 +14,7 @@ export async function leerConexiones(q: Consulta): Promise<Conexiones> {
     real,
     ...(conTienda && !real && { problema: a?.simulacion ? "Esta base tiene personas inventadas. Para conectar la tienda real hay que usar una base de datos nueva." : "Falta cargar la ficha de la tienda. Hasta entonces no se conecta nada." }),
     ...(a?.comprobado?.traido && { traido: a.comprobado.traido }), ...(a?.comprobado?.comparado && { comparado: a.comprobado.comparado }),
+    ...(a?.comprobado?.plantillas && { plantillas: a.comprobado.plantillas.estados }),
     puertas: PUERTAS.map((p): EstadoPuerta => {
       const faltan = faltantes(p), c = a?.comprobado?.[p.id];
       return { id: p.id, faltan, encendida: real && !faltan.length && ("fija" in p || !!a?.encendido?.[p.id]), ...(c && { ok: c.ok, nota: c.nota, cuando: c.cuando }) };
@@ -26,8 +27,11 @@ export const abierta = (c: Conexiones, id: Puerta) => c.real && c.puertas.some((
 export async function leerSalida(q: Consulta): Promise<Salida | undefined> {
   const c = await leerConexiones(q);
   if (!c.real && !c.problema) return undefined;
-  const [a] = await q("select encendido from ajustes");
-  return Object.fromEntries((["correo", "whatsapp"] as const).filter((x) => abierta(c, x)).map((x) => [x, Date.parse(a.encendido[x])]));
+  const [a] = await q("select encendido, comprobado->'plantillas'->'estados' as plantillas from ajustes");
+  return {
+    ...Object.fromEntries((["correo", "whatsapp"] as const).filter((x) => abierta(c, x)).map((x) => [x, Date.parse(a.encendido[x])])),
+    ...(abierta(c, "whatsapp") && { aprobadas: Object.entries(a.plantillas ?? {}).filter(([, e]) => e === "aprobada").map(([n]) => n) }),
+  };
 }
 
 /** Con clientes reales, lo que toca un pedido siempre lo aprueba una persona, y no se ofrecen descuentos que Shopify no conozca. */

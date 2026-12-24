@@ -11,6 +11,7 @@ import { estiloDe, revisarFicha, type Ficha } from "../lib/ficha.ts";
 import { revisarTexto } from "../lib/guardia.ts";
 import { mundoEnMemoria } from "../lib/mundo.ts";
 import { decidir, descuentoPosible } from "../lib/politicas.ts";
+import { redactar } from "../lib/plantillas.ts";
 import { FLUJOS } from "../lib/seguimientos.ts";
 import { tiendaVacia } from "../lib/tienda.ts";
 
@@ -66,7 +67,7 @@ for (const [i, ficha] of [OTRA, ...privadas].entries()) describe(`otra tienda ${
     assert.ok(d.chats.some((c) => c.carrito.length), "alguien compra");
     assert.ok(d.solicitudes.some((s) => s.tipo === "duda"), "alguien deja una duda");
     const dicho = [...d.chats.flatMap((c) => c.mensajes.flatMap((m) => [m.texto, ...(m.ideas ?? []), ...(m.pasos ?? []).map((p) => p.texto)])), ...d.envios.map((e) => e.texto), ...d.solicitudes.map((s) => s.detalle),
-      ...FLUJOS.flatMap((f) => f.pasos.map((p) => p.texto({ id: "x", persona: "Ana", flujo: f.id, productoId: PRODUCTOS[0].id, inicio: 0, enviados: [], permiso: true, buscaPrecio: true }, CONFIG_INICIAL)))];
+      ...FLUJOS.flatMap((f) => f.pasos.map((_, i) => redactar({ persona: "Ana", flujo: f.id, productoId: PRODUCTOS[0].id, buscaPrecio: true }, i, CONFIG_INICIAL)!))];
     for (const t of dicho) { assert.doesNotMatch(t, CAFE); assert.doesNotMatch(t, /undefined|null|NaN|\$0\b/); }
   });
 

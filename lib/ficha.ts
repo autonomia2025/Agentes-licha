@@ -63,6 +63,8 @@ export function revisarFicha(x: unknown): string[] {
       if (!(q.precio > 0)) p.push(`Falta el precio de ${q.nombre}.`);
       if (q.costo !== null && !(q.costo >= 0)) p.push(`El costo de ${q.nombre} debe ser un número o quedar vacío (null).`);
       if (q.stock !== null && !(q.stock >= 0)) p.push(`El stock de ${q.nombre} debe ser un número o quedar vacío (null).`);
+      if (q.vende !== undefined) texto(q.vende, `argumento de ${q.nombre}`, 600);
+      if (q.combina !== undefined && (q.combina === q.id || !ids.includes(q.combina))) p.push(`${q.nombre} combina con algo que no existe.`);
       if (q.reconoce !== undefined) regla(q.reconoce, q.nombre);
       q.antes?.opciones.forEach((o) => regla(o.reconoce, o.nombre));
     }
