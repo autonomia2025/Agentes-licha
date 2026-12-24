@@ -127,7 +127,7 @@ Cómo quedó:
 
 Falta comprobar con cuentas reales:
 
-- Los nombres exactos de los datos que manda Kapso (WhatsApp). Se escribieron según su documentación pública, sin una cuenta con qué probarlos.
+- WhatsApp de punta a punta con un número real. El formato sigue la documentación pública de Kapso, revisada el 24 de diciembre de 2026, incluidos los clientes que ocultan su número.
 - Qué modelo de IA usar: se elige con la batería, según aciertos y costo.
 - Los textos de la aduana que manda el transportista.
 

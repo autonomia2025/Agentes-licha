@@ -37,7 +37,7 @@ async function whatsapp(cuerpo: Record<string, unknown>): Promise<string> {
   return r.messages?.[0]?.id;
 }
 const solo = (tel: string) => tel.replace(/\D/g, "");
-export const textoWhatsapp = (para: string, texto: string) => whatsapp({ to: solo(para), type: "text", text: { body: texto, preview_url: true } });
+export const textoWhatsapp = (para: string, texto: string) => whatsapp({ ...(/^\+?\d+$/.test(para) ? { to: solo(para) } : { recipient: para }), type: "text", text: { body: texto, preview_url: true } });
 export async function plantillaWhatsapp(para: string, x: { flujo: string; paso: number; texto: string; enlace?: string }): Promise<string> {
   const p = comoPlantilla(x.flujo, x.paso, x.texto);
   if (!p) throw new Error("Ese mensaje no tiene una plantilla aprobada.");

@@ -121,7 +121,7 @@ async function abrir(b: Base, m: Entrante, ahora: number): Promise<string> {
     const [c] = await q("select id from conversaciones where canal = $1 and destino = $2 and actualizada > $3 order by actualizada desc limit 1", [m.canal, m.destino, new Date(ahora - MES)]);
     if (c) { if (m.hilo) await q("update conversaciones set hilo = $2 where id = $1", [c.id, JSON.stringify(m.hilo)]); return c.id; }
     const id = randomUUID(), [p] = m.personaId ? await q("select nombre from personas where id = $1", [m.personaId]) : [];
-    const contacto = m.canal === "correo" ? { correo: m.destino } : { telefono: m.destino!.replace(/\D/g, "") };
+    const contacto = m.canal === "correo" ? { correo: m.destino } : m.destino!.startsWith("+") ? { telefono: m.destino!.replace(/\D/g, "") } : {};
     await q("insert into conversaciones (id, canal, persona_id, verificado, nombre, estado, datos, creada, actualizada, destino, hilo) values ($1,$2,$3,$4,$5,'agente',$6,$7,$7,$8,$9)",
       [id, m.canal, p ? m.personaId : null, p && !m.sinVerificar ? m.personaId : null, p?.nombre ?? (m.nombre?.slice(0, 60) || m.destino), JSON.stringify({ contacto }), new Date(ahora), m.destino, m.hilo ? JSON.stringify(m.hilo) : null]);
     return id;

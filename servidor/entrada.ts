@@ -25,16 +25,29 @@ export function firmaCorreo(cuerpo: string, h: Headers, ahora: number): boolean 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Nodo = Record<string, any>;
 const NOMBRES: Record<string, string> = { image: "una foto", audio: "un audio", video: "un video", document: "un documento", sticker: "un sticker", location: "una ubicación" };
+const IDENTIDAD = /^[A-Z]{2}\.[A-Za-z0-9.]{4,150}$/;
 export function leerWhatsapp(x: unknown): Entrante[] {
   const d = x as Nodo, lista: Nodo[] = Array.isArray(d?.data) ? d.data : [d];
   return lista.flatMap((e) => {
     const m = e?.message, tel = String(m?.from ?? e?.conversation?.phone_number ?? "").replace(/\D/g, "");
-    if (!m?.id || tel.length < 8 || (m.kapso?.direction && m.kapso.direction !== "inbound")) return [];
+    // WhatsApp permite ocultar el número: entonces llega un identificador, sirve para responder pero no para saber quién es.
+    const oculto = String(m?.from_user_id ?? e?.conversation?.business_scoped_user_id ?? "");
+    const destino = tel.length >= 8 ? `+${tel}` : IDENTIDAD.test(oculto) ? oculto : "";
+    if (!m?.id || !destino || (m.kapso?.direction && m.kapso.direction !== "inbound")) return [];
+    // Mensajes viejos importados, o que ya atiende otra aplicación: no se contestan.
+    if (m.kapso?.origin === "history_sync" || m.kapso?.passive) return [];
     if (e.phone_number_id && e.phone_number_id !== process.env.KAPSO_PHONE_NUMBER_ID) return [];
     const texto = m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title;
-    const que = NOMBRES[m.type] ?? "algo que no se puede leer aquí", pie = m[m.type]?.caption;
-    return [{ canal: "whatsapp" as const, destino: `+${tel}`, externo: `wa-${m.id}`, nombre: e.conversation?.kapso?.contact_name ?? e.conversation?.contact_name, ...(typeof texto === "string" && texto.trim() ? { texto } : { texto: `(Envió ${que})${pie ? ` ${pie}` : ""}`, paraPersona: `Envió ${que}` }) }];
+    const que = NOMBRES[m.type] ?? "algo que no se puede leer aquí", pie = m[m.type]?.caption ?? m.kapso?.transcript?.text;
+    return [{ canal: "whatsapp" as const, destino, externo: `wa-${m.id}`, nombre: e.conversation?.contact_name ?? e.conversation?.username ?? (tel ? undefined : "Cliente de WhatsApp"), ...(typeof texto === "string" && texto.trim() ? { texto } : { texto: `(Envió ${que})${pie ? ` ${pie}` : ""}`, paraPersona: `Envió ${que}` }) }];
   });
+}
+
+/** Alguien apretó "Dejar de recibir" en WhatsApp. Volver a aceptar no se toma de aquí: el permiso lo da la tienda. */
+export async function recibirPreferencia(b: Base, x: Nodo, ahora: number): Promise<void> {
+  const tel = String(x?.contact?.phone_number ?? x?.contact?.wa_id ?? x?.phone_number ?? "").replace(/\D/g, "");
+  if (x?.marketing_preference?.status !== "stopped" || tel.length < 8 || x.phone_number_id !== process.env.KAPSO_PHONE_NUMBER_ID) return;
+  if ((await leerConexiones(b.q)).real) await recibir(b, { id: `baja-wa-${x.marketing_preference.sequence ?? randomUUID()}`, tema: "chat/baja", ocurrido: ahora, datos: { phone: `+${tel}` } });
 }
 
 const BAJA = /^(baja|stop|parar|no molestar|darme de baja|dar de baja|no me escriban( mas)?|no quiero (recibir )?mas (mensajes|correos))[.! ]*$/;
@@ -48,8 +61,11 @@ export async function recibirMensaje(b: Base, m: Entrante, ahora: number): Promi
   // Si dos fichas comparten el número no se sabe cuál es: se trata como alguien nuevo.
   const ps = await b.q(`select id from personas where ${campo} = $1 limit 2`, [m.destino]);
   const personaId = ps.length === 1 ? ps[0].id : undefined;
+  const oculto = m.canal === "whatsapp" && !m.destino!.startsWith("+");
   // Pedir la baja no depende de que la IA lo entienda.
-  if (BAJA.test(limpiar(m.texto).trim())) await recibir(b, { id: `baja-${randomUUID()}`, tema: "chat/baja", ocurrido: ahora, datos: personaId ? { persona: personaId } : m.canal === "correo" ? { email: m.destino } : { phone: m.destino } });
+  // Con el número oculto solo se sabe quién es si antes comprobó su identidad en esa conversación.
+  const conocida = personaId ?? (oculto ? (await b.q("select verificado from conversaciones where canal = 'whatsapp' and destino = $1 and verificado is not null order by actualizada desc limit 1", [m.destino]))[0]?.verificado : undefined);
+  if (BAJA.test(limpiar(m.texto).trim()) && (conocida || !oculto)) await recibir(b, { id: `baja-${randomUUID()}`, tema: "chat/baja", ocurrido: ahora, datos: conocida ? { persona: conocida } : m.canal === "correo" ? { email: m.destino } : { phone: m.destino } });
   const r = await escuchar(b, { ...m, personaId, sinVerificar: m.canal === "correo" }, ahora);
   return r?.falta ? () => pensar(b, r.id, ahora, cerebroPara(c)) : null;
 }

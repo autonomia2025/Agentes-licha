@@ -13,7 +13,7 @@ import { entregaPara, entregarRespuestas } from "../servidor/canales.ts";
 import { escribirChat, leerChat, origenPermitido, presentar } from "../servidor/chat.ts";
 import { comprobar } from "../servidor/comprobar.ts";
 import { hablar, leerConversaciones, resolverSolicitud, responderPersona } from "../servidor/conversaciones.ts";
-import { firmaCorreo, firmaKapso, leerWhatsapp, recibirAvisoCorreo, recibirMensaje } from "../servidor/entrada.ts";
+import { firmaCorreo, firmaKapso, leerWhatsapp, recibirAvisoCorreo, recibirMensaje, recibirPreferencia } from "../servidor/entrada.ts";
 import { guardarFicha } from "../servidor/ficha.ts";
 import { hacerGestion, marcarHecha } from "../servidor/gestiones.ts";
 import { cerebroPara } from "../servidor/ia.ts";
@@ -202,6 +202,37 @@ for (const [nombre, abrir] of BASES) describe(`conexiones en base ${nombre}`, ()
     assert.deepEqual([(await ver(id)).conv.estado, (await ver(id)).conv.motivo], ["persona", "Envió un audio"]);
     await recibirMensaje(b, { ...m, externo: "wa-10", texto: "BAJA" }, T + 27 * HORA);
     assert.equal((await b.q("select baja from personas where telefono = '+56912341001'"))[0].baja, true);
+  });
+
+  test("WhatsApp: historial importado, número oculto, audio y baja con el botón", async () => {
+    const aviso = (id: string, m: object, conversation: object = {}) => ({ message: { id, type: "text", text: { body: "hola" }, ...m }, conversation, phone_number_id: "111" });
+    assert.deepEqual(leerWhatsapp(aviso("h1", { from: "56912341001", kapso: { direction: "inbound", origin: "history_sync" } })), [], "un mensaje antiguo importado no se contesta");
+    assert.deepEqual(leerWhatsapp(aviso("h2", { from: "56912341001", kapso: { direction: "inbound", passive: true } })), []);
+    assert.deepEqual(leerWhatsapp(aviso("h3", {})), []);
+    assert.equal(leerWhatsapp(aviso("h4", { from: "56912341001", type: "audio", text: undefined, kapso: { transcript: { text: "necesito ayuda" } } }))[0].texto, "(Envió un audio) necesito ayuda");
+    const oculto = { from_user_id: "CL.13491208655302741918", kapso: { direction: "inbound", origin: "cloud_api" } };
+    const [m] = leerWhatsapp(aviso("h5", oculto, { phone_number: null, username: "@rosa" }));
+    assert.deepEqual([m.destino, m.nombre], ["CL.13491208655302741918", "@rosa"]);
+    await recibirMensaje(b, m, T);
+    const [c] = await b.q("select id, persona_id, verificado, datos from conversaciones where destino = $1", [m.destino]);
+    assert.deepEqual([c.persona_id, c.verificado, c.datos.contacto], [null, null, {}], "sin número no se sabe quién es");
+    s.llamadas.length = 0;
+    assert.equal(await responderPersona(b, D, c.id, "Hola, Rosa.", T + HORA), null);
+    assert.deepEqual(s.de("/kapso").map((x) => [x.cuerpo.to, x.cuerpo.recipient]), [[undefined, "CL.13491208655302741918"]]);
+    const cuantas = async () => (await b.q("select count(*)::int as n from personas"))[0].n, antes = await cuantas();
+    await recibirMensaje(b, { ...m, externo: "wa-h6", texto: "BAJA" }, T + HORA);
+    assert.equal(await cuantas(), antes, "no inventa una persona con un número que no es");
+    const [p] = await b.q("select id from personas where not baja limit 1");
+    await b.q("update conversaciones set verificado = $2, persona_id = $2 where id = $1", [c.id, p.id]);
+    await recibirMensaje(b, { ...m, externo: "wa-h7", texto: "BAJA" }, T + HORA);
+    assert.equal((await b.q("select baja from personas where id = $1", [p.id]))[0].baja, true);
+    await b.q("update personas set baja = false where id = $1", [p.id]);
+    const pref = (status: string, sequence: number, numero = "111") => recibirPreferencia(b, { contact: { wa_id: "56912341003" }, marketing_preference: { status, sequence }, phone_number_id: numero }, T), baja = async () => (await b.q("select baja from personas where telefono = '+56912341003'"))[0].baja;
+    await pref("resumed", 1); await pref("stopped", 2, "222");
+    assert.equal(await baja(), false);
+    await pref("stopped", 3); await pref("stopped", 3);
+    assert.equal(await baja(), true);
+    await b.q("update personas set baja = false where telefono = '+56912341003'");
   });
 
   test("un seguimiento por WhatsApp usa la plantilla aprobada", async () => {

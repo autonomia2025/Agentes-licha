@@ -50,7 +50,7 @@ Antes de encenderla se corre la batería de conversaciones (`npm run bateria-ia`
 **6. WhatsApp (Kapso).** Con el número ya aprobado por Meta.
 
 - `KAPSO_API_KEY`, `KAPSO_PHONE_NUMBER_ID`
-- Avisos a `https://PANEL/api/whatsapp`: mensaje recibido. Su clave va en `KAPSO_WEBHOOK_SECRET`
+- Avisos a `https://PANEL/api/whatsapp`, en el webhook **del número** (tipo Kapso): `whatsapp.message.received` y `whatsapp.contact.marketing_preference_changed`. Su clave va en `KAPSO_WEBHOOK_SECRET`
 - Registrar las plantillas que muestra `npm run plantillas -- tienda.privada.json`
 
 **7. Chat en la tienda.** Al comprobar "Chat en la tienda", el panel entrega la línea que se pega en el tema de Shopify. El botón aparece solo cuando el chat está encendido.
