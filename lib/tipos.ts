@@ -1,0 +1,56 @@
+export type Autonomia = "supervisado" | "controlado" | "avanzado";
+export type Tono = "cercano" | "formal" | "experto";
+
+export interface Config {
+  activo: boolean;
+  tono: Tono;
+  autonomia: Autonomia;
+  descuentoMax: number; // porcentaje
+  margenMinimo: number; // porcentaje que debe quedar después del descuento
+  maxMensajesSemana: number;
+  grupoControl: number; // porcentaje de carritos que no se contactan, para poder medir
+  habilidades: Record<Habilidad, boolean>;
+}
+
+export type Habilidad =
+  | "asesorar" | "recuperar" | "pedidos" | "descuentos"
+  | "devoluciones" | "avisos" | "recompra" | "mejoras";
+
+export interface Producto {
+  id: string;
+  nombre: string;
+  detalle: string;
+  precio: number;
+  costo: number;
+  stock: number;
+  dibujo: "bolsa" | "v60" | "moka" | "prensa" | "molino" | "taza";
+  color: string;
+  excluidoDescuento?: boolean;
+}
+
+export type Accion =
+  | "buscar_producto" | "consultar_stock" | "agregar_carrito" | "crear_descuento"
+  | "consultar_pedido" | "cambiar_direccion" | "cancelar_pedido"
+  | "crear_devolucion" | "reembolsar" | "mensaje_comercial" | "derivar_humano";
+
+export type Resultado = "permitir" | "aprobar" | "rechazar";
+
+export interface Decision {
+  resultado: Resultado;
+  motivo: string;
+}
+
+export interface Contexto {
+  identidadVerificada?: boolean;
+  confirmadoPorCliente?: boolean;
+  pedidoDespachado?: boolean;
+  dentroDePlazo?: boolean;
+  descuentoPedido?: number;
+  producto?: Producto;
+  consentimiento?: boolean;
+  reclamoAbierto?: boolean;
+  mensajesEstaSemana?: number;
+  hora?: number;
+  yaCompro?: boolean;
+  enGrupoControl?: boolean;
+}

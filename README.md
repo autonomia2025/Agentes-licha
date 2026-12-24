@@ -1,0 +1,44 @@
+# Agente de tienda
+
+Agente de ventas y atención para **una** tienda online: un panel privado para el dueño y un asistente dentro de la tienda. No es un SaaS y no hace llamadas.
+
+**Estado:** prototipo navegable. La tienda, los clientes y las cifras son ficticios. Todavía no hay conexión con Shopify, WhatsApp ni un modelo de lenguaje: el chat responde con reglas simples.
+
+## Usarlo
+
+```bash
+npm install
+npm run dev
+```
+
+`npm test` corre las pruebas y `npm run vista-previa` genera la demo en un solo archivo HTML.
+
+## Qué lo hace distinto
+
+1. **Mide lo que agrega de verdad.** A un grupo elegido al azar no se le escribe, y se compara.
+2. **Cuida el margen.** Antes de rebajar ofrece una alternativa. Ningún descuento deja menos del margen mínimo.
+3. **Evita devoluciones antes de vender.** Pregunta lo necesario para que el producto sirva.
+4. **No le vende a quien tiene un problema abierto.** Primero resuelve.
+5. **Avisa antes de que reclamen.** Los atrasos los cuenta el agente, con una solución.
+6. **Mejora la tienda.** Las dudas repetidas se vuelven cambios listos para aprobar.
+7. **No inventa.** Si no sabe, lo dice y le pregunta al dueño.
+
+## Cómo está armado
+
+El modelo de lenguaje propondrá; las reglas deciden.
+
+| Archivo | Qué hace |
+| --- | --- |
+| `lib/politicas.ts` | Decide si una acción se permite, se consulta o se rechaza |
+| `lib/impacto.ts` | Reparte los grupos y calcula la mejora real |
+| `lib/conversacion.ts` | Chat de demostración; aquí se conectará el modelo |
+| `lib/datos.ts` | Datos ficticios |
+| `componentes/` | Pantallas |
+
+## Antes de conectar una tienda real
+
+- **Shopify:** desde el 1 de enero de 2027, las apps personalizadas necesitan acceso a datos protegidos de nivel 2 para leer carritos abandonados, y un plan que lo incluya (Grow o superior). Las tiendas de desarrollo no muestran ese error. [Aviso de Shopify](https://shopify.dev/changelog/posts/abandonedcheckouturl-now-requires-level-2-protected-customer-data-access)
+- **Datos personales en Chile:** la Ley 21.719 entra en vigencia el 15 de octubre de 2027, no el 1 de diciembre de 2026. Incluye garantías frente a decisiones automatizadas. [Garrigues](https://www.garrigues.com/es_ES/noticia/chile-ejecutivo-refuerza-futura-agencia-proteccion-datos-concede-ano-adicional-adaptacion.md)
+- **Retracto:** el plazo general es de 10 días y sube a 90 si no se envía confirmación escrita. [ChileAtiende](https://chileatiende.gob.cl/fichas/101961/1/pdf)
+- **WhatsApp:** prohíbe asistentes de propósito general; los de ventas y soporte del negocio siguen permitidos. [TechCrunch](https://techcrunch.com/2025/10/18/whatssapp-changes-its-terms-to-bar-general-purpose-chatbots-from-its-platform)
+- **Repositorio público:** no subir claves ni datos de clientes.
