@@ -21,9 +21,14 @@ export interface Producto {
   nombre: string;
   detalle: string;
   precio: number;
-  costo: number;
-  stock: number;
+  costo: number | null; // null: no se sabe, y entonces no se rebaja
+  stock: number | null; // null: la tienda no lo informa
   dibujo: "bolsa" | "v60" | "moka" | "prensa" | "molino" | "taza";
+  imagen?: string;
+  articulo?: "el" | "la";
+  tipo?: string; // solo se ofrece como alternativa algo del mismo tipo
+  reconoce?: string; // otras formas de nombrarlo
+  ambiguo?: boolean; // su identificador también sirve para otras cosas
   color: string;
   excluidoDescuento?: boolean;
   dura?: number; // días que alcanza, si se acaba

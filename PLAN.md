@@ -16,6 +16,7 @@ Agente de ventas y atención para una tienda Shopify que vende por dropshipping.
 | Tienda simulada, etapas de cada cliente y atrasos | Hecho y probado con 100 recorridos inventados |
 | Entrada de avisos de Shopify, con firma | Hecha y probada con avisos simulados; falta la tienda real |
 | Agente que conversa, con aprobaciones y paso a una persona | Hecho y probado, con respuestas simuladas |
+| Ficha de la tienda: nombre, colores, productos y textos | Hecha y probada; la real es privada y no está en el repositorio |
 | WhatsApp, correo e IA real | No existe todavía |
 
 ## Principios
@@ -91,7 +92,18 @@ Falta para la fase 6:
 - El panel con los productos, colores y textos de la tienda.
 - Revisión en celular y con el dueño.
 
-**Termina cuando:** el dueño lo usa sin ayuda y aprueba textos y tono.
+**Termina cuando:** el dueño lo usa sin ayuda y aprueba textos y tono. **Construido; falta que el dueño lo pruebe y lo apruebe.**
+
+Cómo quedó:
+
+- Todo lo propio de la tienda vive en una ficha privada, en la base de datos. El código trae solo una tienda inventada.
+- El dueño completa desde el panel lo que falta (garantía, pagos, boleta) y el agente lo usa enseguida.
+- Con la tienda real no se muestran resultados inventados: Inicio dice qué necesita una decisión y qué falta para encenderlo.
+- Sin el costo de un producto, el agente no ofrece descuentos en él.
+- De salud no aconseja: una duda va al equipo y una reacción pasa a una persona.
+- "Mejoras" parte con lo que conviene corregir en la tienda publicada. Los cambios los hace el dueño en Shopify.
+
+Prueba con el dueño (sin ayudarle): responder una duda, aprobar una devolución, completar la garantía, cambiar el tono, leer los mensajes en "Acciones" y conversar con el agente.
 
 # Parte B. Conectar y encender
 
@@ -117,12 +129,16 @@ Falta para la fase 6:
 | Decisión | Se necesita en | Mientras tanto |
 | --- | --- | --- |
 | Garantía que se cumple | Fase 6 | El agente no la confirma ni la niega: te pregunta y responde lo que tú digas |
-| Plazo de entrega que se comunica | Fase 5 | 18 días hábiles, provisorio |
+| Plazo de entrega que se comunica | Fase 5 | El publicado en la política de envío; el dueño debe confirmarlo |
+| Costo de cada producto | Fase 6 | No se ofrece ningún descuento |
+| Condiciones de las promociones publicadas | Fase 5 | El agente pregunta al equipo |
+| Nombres cortos de los productos | Fase 5 | Provisorios en la ficha |
+| Ingredientes y advertencias de cada producto | Fase 6 | El agente no responde dudas de salud |
 | Plazos para avisar un atraso | Fase 5 | 2 días hábiles para despachar, 7 sin movimientos, 5 en aduana y 3 en reparto |
 | Activar el permiso de WhatsApp y de correo en el checkout | Fase 6, mejor antes | Sin permiso de WhatsApp se usa solo el correo |
 | Días de retracto y plazo de devolución | Fase 6 | Toda devolución la decide una persona |
 | Formas de pago, cuotas y boleta | Fase 5 | El agente pregunta al equipo |
-| Horario en que responde una persona | Fase 5 | El agente no promete una hora |
+| Horario en que responde una persona | Fase 5 | El publicado en la tienda; el agente no promete una hora |
 | Cuánto se guardan los chats anónimos | Fase 6 | 90 días |
 | Plan de Shopify | Fase 6 | Eventos simulados |
 | Proveedor y forma de seguimiento | Fase 6 | Eventos simulados |

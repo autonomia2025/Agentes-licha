@@ -1,7 +1,7 @@
-// Datos ficticios de una tienda inventada. Se reemplazan al conectar la tienda real.
+// Lo que el resto del código sabe de la tienda. Sale de la ficha en uso: la inventada, o la real cuando se carga.
+import { EJEMPLO } from "./ficha-ejemplo.ts";
+import type { Dato, Ficha } from "./ficha.ts";
 import type { Config, Habilidad, Producto } from "./tipos.ts";
-
-export const TIENDA = "Tostaduría Alerce";
 
 export const CONFIG_INICIAL: Config = {
   activo: true,
@@ -28,43 +28,27 @@ export const HABILIDADES: { id: Habilidad; nombre: string; detalle: string }[] =
   { id: "mejoras", nombre: "Proponer mejoras", detalle: "Convierte las dudas repetidas en arreglos para la tienda." },
 ];
 
-const MOLIENDA: Producto["antes"] = { pregunta: "¿En qué lo preparas? Así te lo mando con la molienda correcta.", opciones: [
-  { nombre: "V60", reconoce: "v60|filtro|goteo", detalle: "molido medio" }, { nombre: "Moka", reconoce: "moka|italiana", detalle: "molido fino" },
-  { nombre: "Prensa francesa", reconoce: "prensa", detalle: "molido grueso" }, { nombre: "Espresso", reconoce: "espresso|expreso", detalle: "molido extrafino" },
-  { nombre: "En grano", reconoce: "grano|molinillo|muelo", detalle: "en grano" },
-] };
+export let FICHA: Ficha = EJEMPLO;
+export let TIENDA = EJEMPLO.nombre;
+export let PRODUCTOS: Producto[] = EJEMPLO.productos;
+export let PLAZOS = EJEMPLO.plazos;
 
-export const PRODUCTOS: Producto[] = [
-  { id: "huila", nombre: "Huila", detalle: "Floral y dulce · 250 g", precio: 9990, costo: 5200, stock: 42, dibujo: "bolsa", color: "#e8501f", dura: 24, antes: MOLIENDA },
-  { id: "alerce", nombre: "Mezcla Alerce", detalle: "Chocolate y nuez · 250 g", precio: 7990, costo: 4700, stock: 88, dibujo: "bolsa", color: "#1f6f8b", dura: 24, antes: MOLIENDA },
-  { id: "guji", nombre: "Etiopía Guji", detalle: "Frutal y cítrico · 250 g", precio: 13990, costo: 9400, stock: 9, dibujo: "bolsa", color: "#d99a1c", dura: 24, antes: MOLIENDA },
-  { id: "v60", nombre: "Cafetera V60", detalle: "Filtro, 1 a 4 tazas", precio: 16990, costo: 10200, stock: 15, dibujo: "v60", color: "#cfe3ea" },
-  { id: "moka", nombre: "Cafetera moka", detalle: "Intenso, 3 tazas", precio: 24990, costo: 15900, stock: 11, dibujo: "moka", color: "#8fa6b2" },
-  { id: "prensa", nombre: "Prensa francesa", detalle: "Con cuerpo, 600 ml", precio: 19990, costo: 12800, stock: 0, dibujo: "prensa", color: "#5a7683" },
-  { id: "molino", nombre: "Molinillo manual", detalle: "Muelas de acero", precio: 39990, costo: 29500, stock: 6, dibujo: "molino", color: "#33505e", excluidoDescuento: true },
-  { id: "taza", nombre: "Taza Alerce", detalle: "Cerámica, 280 ml", precio: 8990, costo: 3900, stock: 30, dibujo: "taza", color: "#f08a5d" },
-];
+/** Este sistema atiende una sola tienda: hay una ficha en uso a la vez. */
+export function usarFicha(f: Ficha | null | undefined, informado: Record<string, string> = {}): void {
+  const base = f ?? EJEMPLO;
+  FICHA = { ...base, informacion: conInformado(base.informacion, informado) };
+  TIENDA = FICHA.nombre; PRODUCTOS = FICHA.productos; PLAZOS = FICHA.plazos;
+}
+/** Lo que el dueño escribió en el panel manda sobre la ficha. */
+export const conInformado = (l: Dato[], informado: Record<string, string>): Dato[] => l.map((d) => (informado[d.tema]?.trim() ? { ...d, respuesta: informado[d.tema].trim() } : d));
 
 /** Un producto que no está en el catálogo se muestra con su nombre y nunca recibe descuento. */
 export const producto = (id: string): Producto => PRODUCTOS.find((p) => p.id === id)
-  ?? { id, nombre: id, detalle: "", precio: 0, costo: 0, stock: 0, dibujo: "bolsa", color: "#8fa6b2", excluidoDescuento: true };
-
-/** Compras acumuladas por día desde el abandono, últimos 60 días. */
-export const EXPERIMENTO = {
-  agente: { personas: 1240, dias: [0, 74, 112, 138, 156, 169, 178, 186, 192, 197, 201, 204, 207, 209, 211] },
-  control: { personas: 310, dias: [0, 9, 14, 18, 21, 23, 25, 27, 28, 29, 30, 31, 32, 33, 33] },
-  margenPorPedido: 10460,
-  costos: 158000,
-};
-
-export interface Mejora {
-  id: string; titulo: string; veces: number; cita: string; antes: string; despues: string; efecto: string;
-}
-export const MEJORAS: Mejora[] = [
-  { id: "m1", titulo: "Decir para qué cafetera sirve cada molienda", veces: 31, cita: "Compré fino y no me sirve para la prensa", antes: "Molido fino, medio o grueso.", despues: "Fino para moka, medio para V60 y grueso para prensa francesa.", efecto: "Es el motivo de 4 de cada 10 cambios" },
-  { id: "m2", titulo: "Mostrar el costo de envío antes del pago", veces: 24, cita: "El despacho me salió casi lo mismo que el café", antes: "El envío se calcula al pagar.", despues: "Envío desde $2.990. Gratis sobre $19.900.", efecto: "Aparece en 1 de cada 5 carritos abandonados" },
-  { id: "m3", titulo: "Reponer la prensa francesa", veces: 17, cita: "¿Cuándo vuelve la prensa?", antes: "Agotado.", despues: "Vuelve pronto. Déjanos tu correo y te avisamos.", efecto: "Pidieron que les avisemos" },
-];
+  ?? { id, nombre: id, detalle: "", precio: 0, costo: null, stock: 0, dibujo: "bolsa", color: "#8fa6b2", excluidoDescuento: true };
+/** Sin dato de stock se vende: en dropshipping lo tiene el proveedor, y la tienda avisa si se agota. */
+export const hay = (p: Producto) => p.stock === null || p.stock > 0;
+/** Cómo lo pediría una persona: "la cafetera moka". */
+export const conArticulo = (p: Producto) => (p.articulo ? `${p.articulo} ${p.nombre}` : p.nombre);
 
 export const CONEXIONES = [
   { nombre: "Shopify", detalle: "Catálogo, pedidos y clientes", estado: "Falta conectar" },

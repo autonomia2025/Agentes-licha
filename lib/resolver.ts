@@ -1,6 +1,6 @@
 // Lo que pasa cuando una persona aprueba, rechaza o responde algo que el agente consultó.
 import type { Conversacion, Efecto, Ficha, Solicitud } from "./agente.ts";
-import { pesos, producto } from "./datos.ts";
+import { hay, pesos, producto } from "./datos.ts";
 import { avisarCarrito, poner, precioCon } from "./herramientas.ts";
 import { decidir } from "./politicas.ts";
 import type { Config } from "./tipos.ts";
@@ -33,7 +33,7 @@ export function resolver(previa: Conversacion, s: Solicitud, acepta: boolean, te
     if (conv.carrito.some((i) => i.id === p!.id)) efectos.push(avisarCarrito(conv, ahora));
     decir(`Buenas noticias: te dejamos ${p!.nombre} con ${s.monto}% de descuento, a ${pesos(precioCon(p!, s.monto))}.`);
   } else if (s.tipo === "carrito") {
-    if (p!.stock <= 0) return "Ya no queda stock de ese producto.";
+    if (!hay(p!)) return "Ya no queda stock de ese producto.";
     poner(conv, p!.id, s.opcion);
     efectos.push(avisarCarrito(conv, ahora));
     decir(`Listo, ${p!.nombre} ya está en tu carrito.`);

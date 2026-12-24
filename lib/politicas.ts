@@ -24,13 +24,13 @@ const SOLO_LECTURA: Accion[] = ["buscar_producto", "consultar_stock", "consultar
 
 export function margenTras(p: Producto, descuento: number): number {
   const precio = p.precio * (1 - descuento / 100);
-  if (precio <= 0) return -100;
+  if (precio <= 0 || p.costo === null) return -100;
   return ((precio - p.costo) / precio) * 100;
 }
 
 /** Mayor descuento entero que respeta el tope, el margen mínimo y las exclusiones. */
 export function descuentoPosible(p: Producto, c: Config): number {
-  if (!c.habilidades.descuentos || p.excluidoDescuento) return 0;
+  if (!c.habilidades.descuentos || p.excluidoDescuento || p.costo === null) return 0;
   for (let d = Math.floor(c.descuentoMax); d > 0; d--) {
     if (margenTras(p, d) >= c.margenMinimo) return d;
   }
@@ -67,6 +67,7 @@ function evaluar(accion: Accion, x: Contexto, c: Config): Decision {
       const pedido = x.descuentoPedido ?? 0;
       if (pedido <= 0) return no("El descuento debe ser mayor que cero.");
       if (x.producto.excluidoDescuento) return no("Este producto no admite descuentos.");
+      if (x.producto.costo === null) return no("Falta el costo de este producto: sin eso no se rebaja.");
       if (pedido > c.descuentoMax) return no(`Supera el tope de ${c.descuentoMax}%.`);
       const queda = margenTras(x.producto, pedido);
       if (queda < c.margenMinimo) {

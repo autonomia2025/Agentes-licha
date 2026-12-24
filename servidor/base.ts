@@ -1,6 +1,7 @@
 // Conexión a la base de datos: Postgres con DATABASE_URL, o una base local en .datos para desarrollar.
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { ponerFicha } from "./ficha.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Fila = Record<string, any>;
@@ -74,4 +75,8 @@ export async function abrirBase(): Promise<Base> {
 }
 
 const g = globalThis as { __base?: Promise<Base> };
-export const base = (): Promise<Base> => (g.__base ??= abrirBase().catch((e) => { g.__base = undefined; throw e; }));
+export async function base(): Promise<Base> {
+  const b = await (g.__base ??= abrirBase().catch((e) => { g.__base = undefined; throw e; }));
+  await ponerFicha(b);
+  return b;
+}

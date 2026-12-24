@@ -1,21 +1,23 @@
 "use client";
 import { useActionState, useEffect, useState, useTransition, type ReactNode } from "react";
 
-function Hoja({ titulo, texto, children }: { titulo: string; texto: string; children?: ReactNode }) {
+interface Marca { estilo: string; logo?: string; nombre?: string }
+function Hoja({ titulo, texto, marca, children }: { titulo: string; texto: string; marca: Marca; children?: ReactNode }) {
   return (
     <>
+      <style>{marca.estilo}</style>
       <div className="fondo" aria-hidden><i /><i /><i /></div>
-      <main className="entrada"><section className="vidrio"><span className="orbe" aria-hidden /><h1>{titulo}</h1><p>{texto}</p>{children}</section></main>
+      <main className="entrada"><section className="vidrio">{marca.logo ? <img className="logo" src={marca.logo} alt={marca.nombre} /> : <span className="orbe" aria-hidden />}<h1>{titulo}</h1><p>{texto}</p>{children}</section></main>
     </>
   );
 }
 const Problema = ({ texto }: { texto: string | null }) => <p role="alert" className="problema">{texto}</p>;
 
-export function Entrada({ ingresar }: { ingresar: (previo: string | null, f: FormData) => Promise<string | null> }) {
+export function Entrada({ marca, ingresar }: { marca: Marca; ingresar: (previo: string | null, f: FormData) => Promise<string | null> }) {
   const [error, enviar, espera] = useActionState(ingresar, null);
   const [correo, setCorreo] = useState("");
   return (
-    <Hoja titulo="Hola de nuevo" texto="Entra para ver cómo va la tienda.">
+    <Hoja marca={marca} titulo="Hola de nuevo" texto="Entra para ver cómo va la tienda.">
       <form action={enviar}>
         <label>Correo<input className="dato" name="correo" type="email" autoComplete="username" required value={correo} onChange={(e) => setCorreo(e.target.value)} /></label>
         <label>Clave<input className="dato" name="clave" type="password" autoComplete="current-password" required maxLength={200} /></label>
@@ -28,7 +30,7 @@ export function Entrada({ ingresar }: { ingresar: (previo: string | null, f: For
 }
 
 type Invitado = { correo: string; nombre: string };
-export function CrearClave({ ver, aceptar }: { ver: (t: string) => Promise<Invitado | null>; aceptar: (t: string, clave: string) => Promise<string | null> }) {
+export function CrearClave({ marca, ver, aceptar }: { marca: Marca; ver: (t: string) => Promise<Invitado | null>; aceptar: (t: string, clave: string) => Promise<string | null> }) {
   const [token, setToken] = useState("");
   const [quien, setQuien] = useState<Invitado | null>();
   const [error, setError] = useState<string | null>(null);
@@ -40,10 +42,10 @@ export function CrearClave({ ver, aceptar }: { ver: (t: string) => Promise<Invit
     ver(t).then(setQuien, () => setQuien(null));
   }, [ver]);
 
-  if (quien === undefined) return <Hoja titulo="Un momento" texto="Revisando tu invitación…" />;
-  if (!quien) return <Hoja titulo="Este enlace ya no sirve" texto="Ya se usó o venció. Pide uno nuevo a quien te invitó." />;
+  if (quien === undefined) return <Hoja marca={marca} titulo="Un momento" texto="Revisando tu invitación…" />;
+  if (!quien) return <Hoja marca={marca} titulo="Este enlace ya no sirve" texto="Ya se usó o venció. Pide uno nuevo a quien te invitó." />;
   return (
-    <Hoja titulo={`Hola, ${quien.nombre.split(" ")[0]}`} texto="Crea tu clave para entrar al panel.">
+    <Hoja marca={marca} titulo={`Hola, ${quien.nombre.split(" ")[0]}`} texto="Crea tu clave para entrar al panel.">
       <form onSubmit={(e) => { e.preventDefault(); const c = String(new FormData(e.currentTarget).get("clave")); empezar(async () => { const r = await aceptar(token, c); if (r) setError(r); }); }}>
         <label>Correo<input className="dato" type="email" autoComplete="username" value={quien.correo} readOnly /></label>
         <label>Clave nueva<input className="dato" name="clave" type={visible ? "text" : "password"} autoComplete="new-password" required minLength={12} maxLength={200} aria-describedby="consejo" /></label>

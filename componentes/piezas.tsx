@@ -21,8 +21,9 @@ export function Segmento<T extends string>({ valor, opciones, alCambiar, nombre 
 }
 
 /** Ilustraciones propias: luz desde arriba a la izquierda. */
-export function Dibujo({ p }: { p: Pick<Producto, "dibujo" | "color" | "nombre"> }) {
+export function Dibujo({ p }: { p: Pick<Producto, "dibujo" | "color" | "nombre" | "imagen"> }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
+  if (p.imagen) return <img className="foto" src={p.imagen} alt={p.nombre} />;
   const luz = `url(#l${id})`;
   const vidrio = `url(#v${id})`;
   return (

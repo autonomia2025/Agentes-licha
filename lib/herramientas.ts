@@ -1,7 +1,7 @@
 // Todo lo que el agente puede hacer. Cada herramienta revisa los datos y pasa por lib/politicas.ts:
 // da lo mismo qué diga el cliente o qué invente la IA, aquí se decide con hechos.
 import type { Conversacion, Efecto, Ficha, Mundo, NuevaSolicitud, PasoAgente } from "./agente.ts";
-import { pesos, producto, PRODUCTOS } from "./datos.ts";
+import { hay, pesos, producto, PRODUCTOS } from "./datos.ts";
 import { consultar, limpiar, nombrados } from "./negocio.ts";
 import { decidir, descuentoPosible } from "./politicas.ts";
 import type { Decision, Producto } from "./tipos.ts";
@@ -85,10 +85,10 @@ export const HERRAMIENTAS = {
       const palabras = t.split(/[^a-z0-9]+/).filter((w) => w.length > 3);
       const exactos = d.texto ? nombrados(d.texto) : [];
       const lista = (exactos.length ? exactos : PRODUCTOS.filter((p) => !palabras.length || palabras.some((w) => limpiar(`${p.nombre} ${p.detalle}`).includes(w.slice(0, 6)))))
-        .filter((p) => p.precio <= tope).sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0)).slice(0, 5);
+        .filter((p) => p.precio <= tope).sort((a, b) => Number(hay(b)) - Number(hay(a))).slice(0, 5);
       if (!lista.length) return no("No hay productos así en el catálogo.");
       paso(m, "Consultó precio y stock");
-      return si(lista.map((p) => `${p.nombre} (${p.id}): ${p.detalle}. ${pesos(p.precio)}. ${p.stock <= 0 ? "Agotado" : p.stock < 10 ? `Quedan ${p.stock}` : "Disponible"}.`).join("\n"), { productos: lista.map((p) => p.id) });
+      return si(lista.map((p) => `${p.nombre} (${p.id}): ${p.detalle || "sin más información: no describas para qué sirve"}. ${pesos(p.precio)}. ${!hay(p) ? "Agotado" : p.stock !== null && p.stock < 10 ? `Quedan ${p.stock}` : "Disponible"}.`).join("\n"), { productos: lista.map((p) => p.id) });
     },
   },
   consultar_tienda: {
@@ -105,7 +105,7 @@ export const HERRAMIENTAS = {
     usar(m, d) {
       const p = hallar(d.producto);
       if (!p) return no("Ese producto no existe.");
-      if (p.stock <= 0) { paso(m, "Sin stock: no lo vende", true); return no(`${p.nombre} está agotado.`); }
+      if (!hay(p)) { paso(m, "Sin stock: no lo vende", true); return no(`${p.nombre} está agotado.`); }
       const op = p.antes?.opciones.find((o) => new RegExp(o.reconoce).test(limpiar(d.opcion ?? "")));
       if (p.antes && !op) {
         paso(m, "Preguntó antes de vender, para evitar una devolución");
@@ -118,7 +118,7 @@ export const HERRAMIENTAS = {
         return no("Quedó propuesto: una persona lo confirma.", { falta: "aprobacion" });
       }
       const n = Math.min(10, Math.max(1, Math.floor(Number(d.cantidad)) || 1));
-      if (n > p.stock) return no(`Solo quedan ${p.stock} de ${p.nombre}.`);
+      if (p.stock !== null && n > p.stock) return no(`Solo quedan ${p.stock} de ${p.nombre}.`);
       poner(m.conv, p.id, op?.detalle, n);
       paso(m, op ? `Eligió ${op.detalle} para ${op.nombre}` : `Agregó ${p.nombre} al carrito`);
       m.efectos.push(avisarCarrito(m.conv, m.mundo.ahora));
@@ -137,9 +137,9 @@ export const HERRAMIENTAS = {
         const x = decidir("crear_descuento", { producto: p, descuentoPedido: pide }, c);
         paso(m, `Regla: ${x.motivo}`, true);
       }
-      if (!tope) { paso(m, p.excluidoDescuento ? "Regla: este producto no admite descuentos" : "Regla: no hay descuento posible", true); return no(`${p.nombre} no tiene descuento disponible.`); }
+      if (!tope) { paso(m, p.excluidoDescuento ? "Regla: este producto no admite descuentos" : p.costo === null ? "Regla: falta el costo del producto, así que no se rebaja" : "Regla: no hay descuento posible", true); return no(`${p.nombre} no tiene descuento disponible.`); }
       // Antes de rebajar, algo más barato que sirva. Lo exige la regla, no el criterio de la IA.
-      const alt = PRODUCTOS.filter((q) => !!q.antes === !!p.antes && q.precio < p.precio && q.stock > 0).sort((a, b) => a.precio - b.precio)[0];
+      const alt = PRODUCTOS.filter((q) => (q.tipo ?? !!q.antes) === (p.tipo ?? !!p.antes) && q.precio < p.precio && hay(q)).sort((a, b) => a.precio - b.precio)[0];
       if (alt && !d.porcentaje && !m.conv.alternativas.includes(p.id)) {
         m.conv.alternativas.push(p.id);
         paso(m, "Buscó una alternativa antes de rebajar");

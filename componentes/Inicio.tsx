@@ -1,21 +1,23 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { BellRing, Hand, ShieldCheck, ShoppingBag } from "lucide-react";
-import { EXPERIMENTO, numero, pesos } from "../lib/datos.ts";
+import { FICHA, numero, pesos, PRODUCTOS } from "../lib/datos.ts";
+import type { Experimento } from "../lib/ficha.ts";
 import { medirImpacto } from "../lib/impacto.ts";
+import { ETAPAS } from "../lib/tienda.ts";
 import { useEstado } from "./estado.tsx";
 import { Decision } from "./Decision.tsx";
 import { Atrasos, cuando } from "./Recorridos.tsx";
 
-const A = EXPERIMENTO.agente, B = EXPERIMENTO.control;
 const fin = (d: number[]) => d[d.length - 1];
-const impacto = medirImpacto(
-  { personas: A.personas, compras: fin(A.dias) }, { personas: B.personas, compras: fin(B.dias) },
-  { margenPorPedido: EXPERIMENTO.margenPorPedido, costos: EXPERIMENTO.costos },
+const medir = (x: Experimento) => medirImpacto(
+  { personas: x.agente.personas, compras: fin(x.agente.dias) }, { personas: x.control.personas, compras: fin(x.control.dias) },
+  { margenPorPedido: x.margenPorPedido, costos: x.costos },
 );
 const pct = (n: number) => `${numero(n * 100)}%`;
 
-function Grafico() {
+function Grafico({ x: datos }: { x: Experimento }) {
+  const A = datos.agente, B = datos.control, impacto = medir(datos);
   const caja = useRef<HTMLDivElement>(null);
   const [ancho, setAncho] = useState(640);
   const [dia, setDia] = useState<number | null>(null);
@@ -80,22 +82,13 @@ export function Pendientes() {
 
 const ICONO = { venta: ShoppingBag, aviso: BellRing, cuidado: ShieldCheck, freno: Hand };
 
-export function Inicio() {
-  const { actividad, reloj } = useEstado();
+function Resultados({ x }: { x: Experimento }) {
+  const A = x.agente, B = x.control, impacto = medir(x);
   return (
-    <>
-      <header className="cabeza">
-        <div>
-          <h1>{impacto.pedidosExtra} pedidos que sin el agente no existirían</h1>
-          <p>Un panel normal te diría {fin(A.dias)}. Pero parte de esa gente iba a comprar igual, así que la descontamos.</p>
-        </div>
-      </header>
-      <div className="dos">
-        <div className="pila" style={{ gap: 20 }}>
           <section className="vidrio panel">
             <h2>Carritos abandonados que terminaron en compra</h2>
             <p className="nota">Últimos 60 días. A 1 de cada 5 personas, elegidas al azar, no se les escribe: así se ve la diferencia real.</p>
-            <Grafico />
+            <Grafico x={x} />
             <dl className="cifras" style={{ marginTop: 18 }}>
               <div><dt>Ganancia extra, ya sin costos</dt><dd>{pesos(impacto.beneficio)}</dd></div>
               <div><dt>Mejora real</dt><dd>+{numero(impacto.diferencia * 100)} puntos</dd></div>
@@ -110,10 +103,62 @@ export function Inicio() {
                   <tr><td>Sin contactar</td><td>{B.personas}</td><td>{fin(B.dias)}</td><td>{pct(impacto.tasaControl)}</td></tr>
                 </tbody>
               </table></div>
-              <p className="nota" style={{ marginTop: 10 }}>Con 95% de confianza, la mejora está entre {numero(impacto.minimo * 100)} y {numero(impacto.maximo * 100)} puntos. La ganancia usa un margen de {pesos(EXPERIMENTO.margenPorPedido)} por pedido y resta {pesos(EXPERIMENTO.costos)} en mensajes y descuentos.</p>
+              <p className="nota" style={{ marginTop: 10 }}>Con 95% de confianza, la mejora está entre {numero(impacto.minimo * 100)} y {numero(impacto.maximo * 100)} puntos. La ganancia usa un margen de {pesos(x.margenPorPedido)} por pedido y resta {pesos(x.costos)} en mensajes y descuentos.</p>
             </details>
           </section>
-      <section className="vidrio panel">
+  );
+}
+
+/** Sin datos de verdad no se muestra un resultado: se dice qué hay hoy y qué falta para medir. */
+function PorMedir() {
+  const { vistaTienda: { recorridos, anonimos }, ir, config } = useEstado();
+  return (
+    <section className="vidrio panel">
+      <h2>Tus clientes ahora</h2>
+      <div className="etapas ocho">
+        {ETAPAS.map((e) => {
+          const g = recorridos.filter((r) => r.etapa === e.id), sin = e.id === "carrito" || e.id === "checkout" ? anonimos[e.id] : 0, mal = g.filter((r) => r.alerta).length;
+          return <button key={e.id} className="etapa" onClick={() => ir("clientes")}><b>{g.length + sin}</b><span>{e.nombre}</span>{!!mal && <span className="riesgo">{mal} con problemas</span>}</button>;
+        })}
+      </div>
+      <p className="nota" style={{ marginTop: 16 }}>Las ventas que consiga el agente aparecerán aquí cuando haya datos reales. A 1 de cada {Math.round(100 / Math.max(1, config.grupoControl))} personas no se le escribe: así se sabe cuánto vendió de verdad y cuánto se habría vendido igual.</p>
+    </section>
+  );
+}
+
+/** Lo que el dueño tiene que completar antes de encender el agente. */
+function Faltan() {
+  const { informacion, ir } = useEstado();
+  const datos = informacion.filter((d) => !d.respuesta), costos = PRODUCTOS.filter((p) => p.costo === null).length;
+  if (FICHA.ficticia || (!datos.length && !costos)) return null;
+  return (
+    <section className="vidrio panel">
+      <h2>Para encenderlo falta</h2>
+      <ul className="lista" style={{ marginTop: 14 }}>
+        {datos.map((d) => <li key={d.tema}><h3>{d.nombre}</h3><small>El agente te pregunta cada vez</small></li>)}
+        {!!costos && <li><h3>Costo de {costos === 1 ? "1 producto" : `${costos} productos`}</h3><small>Sin eso no ofrece descuentos</small></li>}
+      </ul>
+      {!!datos.length && <button className="boton fuerte" style={{ marginTop: 14 }} onClick={() => ir("agente")}>Completar</button>}
+    </section>
+  );
+}
+
+export function Inicio() {
+  const { actividad, reloj, esperan } = useEstado();
+  const x = FICHA.resultados, cuantos = esperan.solicitudes.length + esperan.chats.length;
+  return (
+    <>
+      <header className="cabeza">
+        <div>
+          {x ? <><h1>{medir(x).pedidosExtra} pedidos que sin el agente no existirían</h1>
+            <p>Un panel normal te diría {fin(x.agente.dias)}. Pero parte de esa gente iba a comprar igual, así que la descontamos.</p></>
+            : <><h1>{cuantos ? `${cuantos} ${cuantos === 1 ? "cosa necesita" : "cosas necesitan"} tu decisión` : "Todo en orden por ahora"}</h1><p>Lo demás lo está resolviendo el agente.</p></>}
+        </div>
+      </header>
+      <div className={`dos ${x ? "" : "decide-primero"}`}>
+        <div className="pila" style={{ gap: 20 }}>
+          {x ? <Resultados x={x} /> : <PorMedir />}
+          <section className="vidrio panel">
             <h2>Lo último que hizo</h2>
             <ul className="lista" style={{ marginTop: 14 }}>
               {!actividad.length && <li>Todavía nada.</li>}
@@ -125,8 +170,8 @@ export function Inicio() {
           </section>
         </div>
         <div className="pila" style={{ gap: 20 }}>
-          <Atrasos />
-          <Pendientes />
+          {x ? <><Atrasos /><Pendientes /></> : <><Pendientes /><Atrasos /></>}
+          <Faltan />
         </div>
       </div>
     </>

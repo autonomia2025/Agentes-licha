@@ -3,6 +3,7 @@ node_modules
 out
 vista-previa
 .datos
+*.privada.json
 .env*
 !.env.example
 *.tsbuildinfo

@@ -2,7 +2,7 @@
 // Los avisos pueden llegar repetidos o en desorden: el resultado depende de los hechos, nunca del orden de llegada.
 import { diasHabiles } from "./calendario.ts";
 import type { Canal } from "./conexiones.ts";
-import { PRODUCTOS, producto } from "./datos.ts";
+import { PLAZOS, PRODUCTOS, producto } from "./datos.ts";
 import { flujo, type Caso, type FlujoId } from "./seguimientos.ts";
 
 const HORA = 3_600_000;
@@ -317,7 +317,7 @@ const yaCompro = (c: Carrito, pedidos: Pedido[]) => c.comprado || pedidos.some((
 
 // ---------- Atrasos ----------
 /** Días hábiles. Provisorios hasta que el dueño confirme los suyos. */
-export const PLAZOS = { preparar: 2, quieto: 7, aduana: 5, reparto: 3, aviso: 15, total: 18 };
+export { PLAZOS };
 export type TipoAlerta = "vencido" | "entrega" | "problema" | "proveedor" | "sin_numero" | "quieto" | "aduana" | "reparto" | "por_vencer";
 export interface Alerta { tipo: TipoAlerta; texto: string; consejo: string }
 

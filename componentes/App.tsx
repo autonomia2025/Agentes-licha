@@ -1,6 +1,7 @@
 "use client";
 import { Home, Lightbulb, MessageCircle, Package, Send, Sparkles, Store, Users } from "lucide-react";
-import { TIENDA } from "../lib/datos.ts";
+import { FICHA, TIENDA } from "../lib/datos.ts";
+import { estiloDe, type Ficha } from "../lib/ficha.ts";
 import { Conversaciones } from "./Conversaciones.tsx";
 import { Proveedor, useEstado, type Servidor, type Vista } from "./estado.tsx";
 import { Inicio } from "./Inicio.tsx";
@@ -24,7 +25,7 @@ function Marco() {
   return (
     <div className="app">
       <aside className="menu vidrio">
-        <div className="marca"><span className={`orbe ${config.activo ? "" : "pausa"}`} /><span>{TIENDA}<small>{config.activo ? "Agente trabajando" : "Agente en pausa"}</small></span></div>
+        <div className="marca"><span className={`orbe ${config.activo ? "" : "pausa"}`} /><span>{FICHA.logo ? <img className="logo" src={FICHA.logo} alt={TIENDA} /> : TIENDA}<small>{config.activo ? "Agente trabajando" : "Agente en pausa"}</small></span></div>
         <nav aria-label="Principal">
           {MENU.map(([v, t, I]) => (
             <button key={v} aria-current={v === vista ? "page" : undefined} onClick={() => ir(v)}>
@@ -43,12 +44,12 @@ function Marco() {
       </aside>
       <main>
         <Pantalla />
-        <p className="nota" style={{ padding: "0 6px" }}>{servidor ? "En construcción: tienda simulada con personas inventadas. Ningún mensaje sale todavía." : "Demostración con una tienda y datos ficticios."} <button style={{ textDecoration: "underline", minHeight: 44 }} onClick={() => ir("tienda")}>Ver la tienda como comprador</button></p>
+        <p className="nota" style={{ padding: "0 6px" }}>{servidor ? "En construcción: tienda simulada con personas inventadas. Ningún mensaje sale todavía." : FICHA.ficticia ? "Demostración con una tienda y datos ficticios." : "Demostración: productos y textos reales, personas y pedidos inventados. Ningún mensaje sale."} <button style={{ textDecoration: "underline", minHeight: 44 }} onClick={() => ir("tienda")}>Ver la tienda como comprador</button></p>
       </main>
     </div>
   );
 }
 
-export default function App({ servidor }: { servidor?: Servidor }) {
-  return <Proveedor servidor={servidor}><div className="fondo" aria-hidden><i /><i /><i /></div><Marco /></Proveedor>;
+export default function App({ servidor, ficha }: { servidor?: Servidor; ficha?: Ficha | null }) {
+  return <Proveedor servidor={servidor} ficha={ficha}>{!!ficha && <style>{estiloDe(ficha)}</style>}<div className="fondo" aria-hidden><i /><i /><i /></div><Marco /></Proveedor>;
 }

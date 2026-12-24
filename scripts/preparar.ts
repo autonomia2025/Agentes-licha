@@ -4,6 +4,7 @@ import { correoValido, invitar, limpiarCorreo } from "../servidor/acceso.ts";
 import { abrirBase, migrar } from "../servidor/base.ts";
 import { CONFIG_INICIAL } from "../lib/datos.ts";
 import { sembrarConversaciones } from "../servidor/conversaciones.ts";
+import { ponerFicha } from "../servidor/ficha.ts";
 import { alimentarSimulacion } from "../servidor/tienda.ts";
 
 const args = process.argv.slice(2);
@@ -17,6 +18,7 @@ if (args.includes("--prueba")) {
   if (process.env.SHOPIFY_TIENDA) { console.error("Ya hay una tienda conectada: no se cargan datos inventados."); process.exit(1); }
   await b.q("insert into ajustes (config, simulacion) values ($1, now()) on conflict (id) do update set simulacion = coalesce(ajustes.simulacion, now())", [JSON.stringify(CONFIG_INICIAL)]);
   const ahora = Date.now();
+  await ponerFicha(b);
   await alimentarSimulacion(b, ahora);
   await sembrarConversaciones(b, ahora);
   console.log("Tienda simulada en marcha, con personas inventadas.");

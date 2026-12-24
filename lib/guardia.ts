@@ -13,6 +13,8 @@ const pedidos = (t: string) => [...limpiar(t).matchAll(/pedido\s*(?:n[°º.]?\s*
 const DIA = "hoy|manana|pasado manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo|\\d{1,2} de \\w+|esta semana|proxima semana";
 /** Afirmaciones que solo valen si una herramienta las respaldó. */
 const DELICADO: [RegExp, string][] = [
+  [/embaraz|hipoalergenic|dermatologic|(cura|sana|elimina|borra)\w* (la|las|el|los|tus?) (arruga|mancha|ojera|acne|linea|alergia)|sin efectos secundarios|apto para (todo|piel)/, "afirma algo de salud sin respaldo"],
+  [/2 ?x ?1|dos por uno/, "ofrece una promoción sin respaldo"],
   [/garant/, "habla de la garantía, que no está definida"],
   [/retracto/, "habla del retracto, que no está definido"],
   [/envio[^.?!]{0,40}gratis/, "ofrece envío gratis"],

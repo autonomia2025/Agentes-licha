@@ -1,17 +1,11 @@
 // Un cerebro de práctica: reconoce intenciones con reglas simples y usa las mismas herramientas que usará la IA.
 // En la fase 6 se cambia por un modelo real; las herramientas, las reglas y la revisión quedan iguales.
 import type { Cerebro, Dicho } from "./agente.ts";
-import { pesos, producto, PRODUCTOS } from "./datos.ts";
+import { conArticulo, FICHA, hay, pesos, producto, PRODUCTOS } from "./datos.ts";
 import { afirma, precioCon, type NombreHerramienta, type Resultado } from "./herramientas.ts";
-import { limpiar, nombrados } from "./negocio.ts";
-import type { Producto, Tono } from "./tipos.ts";
+import { limpiar, nombrados, SALUD } from "./negocio.ts";
+import type { Producto } from "./tipos.ts";
 
-export const SALUDO: Record<Tono, string> = {
-  cercano: "¡Hola! ¿Buscas un café rico o quieres revisar un pedido?",
-  formal: "Buenos días. ¿Desea asesoría para elegir un café o revisar un pedido?",
-  experto: "Hola. Cuéntame qué cafetera usas y qué sabores te gustan, y afinamos tu elección.",
-};
-const RECOMIENDA: Record<Tono, string> = { cercano: "Te va a encantar", formal: "Le sugiero", experto: "Por perfil de taza, elegiría" };
 type Asunto = "estado" | "cancelar" | "direccion" | "devolver";
 interface Memoria { interes?: string; quiere?: string; asunto?: Asunto; motivo?: string; numero?: string; correo?: string; espera?: "opcion" | "pedido" | "direccion" | "contacto" | "baja" | "prefiere"; cantidad?: number; confirma?: { h: NombreHerramienta; d: Record<string, string> } }
 
@@ -28,7 +22,7 @@ export const cerebroSimulado: Cerebro = async ({ conv, entrada, tono, correccion
   const conPersona = "Le paso tu caso a una persona del equipo, con todo lo que hablamos para que no repitas nada. Te responde por aquí.";
 
   const vistos = nombrados(entrada), visto = vistos[0];
-  if (visto) { m.interes = visto.id; m.cantidad = Number(t.replace(/v60/g, "").match(/\b([2-9]|10)\b(?!\s*(%|ml|g\b))/)?.[1]) || undefined; }
+  if (visto) { m.interes = visto.id; m.cantidad = Number(t.replace(/[a-z]\d+/g, "").match(/\b([2-9]|10)\b(?!\s*(%|ml|g\b))/)?.[1]) || undefined; }
 
   // Lo grave y lo que pide una persona van primero.
   if (/sernac|abogad|demanda|estafa|denunci|fraude/.test(t)) return persona("Reclamo grave", `Lamento mucho lo que pasó. ${conPersona}`, true);
@@ -42,6 +36,16 @@ export const cerebroSimulado: Cerebro = async ({ conv, entrada, tono, correccion
     return di("Entendido. ¿A qué correo te llegan? Así lo saco de la lista.");
   }
 
+  // Salud: nunca se aconseja. Una reacción la ve una persona; una duda, el equipo.
+  if (/(me|le) (salio|salieron|dio|causo|provoco|irrito|ardio|arde|pica|quemo|dejo).*(alerg|roncha|irrit|ardor|picazon|rojo|roja|hinchad|grano|cara|piel|ojo)|reaccion|me (irrito|ardio|arde|pica|quemo)|ronchas/.test(t))
+    return persona("Tuvo una reacción con un producto", `Lamento lo que te pasó. Deja de usarlo por ahora y, si la molestia sigue o es fuerte, consulta a un médico. ${conPersona}`, true);
+  if (SALUD.test(t)) {
+    const r = await usar("consultar_tienda", { pregunta: entrada.slice(0, 200) });
+    if (r.ok) return di(`${r.texto} Si tienes una condición o un tratamiento, consúltalo antes con tu médico.`);
+    await usar("anotar_duda", { pregunta: entrada.slice(0, 200) });
+    return di("Eso prefiero no responderlo yo, porque se trata de tu salud. Ya le pregunté al equipo por los ingredientes. Si tienes una condición o un tratamiento, consúltalo antes con tu médico.");
+  }
+
   // Respuestas a lo que se acaba de preguntar.
   if (confirma) {
     if (afirma(entrada)) return cerrar(confirma.h, await usar(confirma.h, confirma.d));
@@ -50,7 +54,7 @@ export const cerebroSimulado: Cerebro = async ({ conv, entrada, tono, correccion
 
   const asunto: Asunto | undefined = /cancel|anul/.test(t) ? "cancelar"
     : /cambi\w*.*(direccion|domicilio)|(direccion|domicilio).*(mal|equivoc|cambi|otra)|(mal|equivo\w+).*(direccion|domicilio)|me cambie de casa/.test(t) ? "direccion"
-    : /devol|reembols|devuelv|roto|rota|fallad|danad|quebrad|no funciona|no sirve|mala? calidad/.test(t) && !/cuanto|plazo|politica|puedo devolver|se puede/.test(t) ? "devolver"
+    : /devol|reembols|devuelv|roto|rota|fallad|danad|quebrad|no funciona|no sirve|mala? calidad/.test(t) && !/cuanto|plazo|politica|puedo devolver|se puede|\bsi (no|a los|despues)\b.*me (gust|sirv|qued|conven|funcion)/.test(t) ? "devolver"
     : /(mi|el|un) pedido|pedido (n\S* )?\d|mi compra|seguimiento|no (me )?(ha )?lleg|donde esta|mi paquete/.test(t) ? "estado" : undefined;
   const numero = entrada.replace(CORREO, " ").replace(FONO, " ").match(/\b\d{3,6}\b/)?.[0];
   if (asunto || espera === "pedido" || espera === "direccion") {
@@ -66,10 +70,14 @@ export const cerebroSimulado: Cerebro = async ({ conv, entrada, tono, correccion
   if ((correo || fono) && !asunto) return contacto(correo, fono);
   if (espera === "contacto" && /^(no|nop|despues|mejor no)\b/.test(t)) return di("Sin problema. Puedes volver a este chat cuando quieras.");
 
+  // Una promoción publicada no es un descuento que el agente pueda dar.
+  const promo = FICHA.informacion.find((x) => x.tema === "promocion");
+  if (promo && new RegExp(promo.reconoce).test(t)) return informar();
+
   // Precio: primero la regla, después las palabras.
   const pide = t.match(/(\d{1,3})\s*(%|por ?ciento)/)?.[1];
   if (pide || /descuento|rebaja|caro|barat|promo|cupon|a mitad|gratis|regal(a|e)me/.test(t) && !/envio/.test(t)) {
-    const p = producto(m.interes ?? "huila");
+    const p = producto(m.interes ?? FICHA.asesoria.reglas.at(-1)?.producto ?? PRODUCTOS[0].id);
     m.interes = p.id;
     const r = await usar("ofrecer_descuento", { producto: p.id, ...(pide && { porcentaje: pide }) });
     if (r.ok && conv.carrito.some((i) => i.id === p.id)) return di(`Listo: ${p.nombre} quedó con ${r.monto}% en tu carrito, a ${pesos(precioCon(p, r.monto))}.`, ["Así está bien"], []);
@@ -92,32 +100,36 @@ export const cerebroSimulado: Cerebro = async ({ conv, entrada, tono, correccion
   if (/gracias|asi esta bien|eso es todo|chao|adios/.test(t)) return despedir();
 
   // Información de la tienda
-  if (/garant|envio|despacho|demora|tarda|llega|cuotas|webpay|transferencia|medios? de pago|formas? de pag|como.*pag|boleta|factura|retracto|devol|cambiar?lo|politica/.test(t)) {
-    const r = await usar("consultar_tienda", { pregunta: entrada.slice(0, 200) });
-    return r.ok ? di(r.texto, conv.carrito.length ? ["Así está bien"] : ["Ayúdame a elegir"]) : duda();
-  }
+  if (FICHA.informacion.some((x) => new RegExp(x.reconoce).test(t))) return informar();
 
   // Recomendar
-  const intenso = /intens|fuerte|chocolat|cuerpo|amarg/.test(t), frutal = /frut|acid|citric/.test(t), suave = /suave|floral|dulce|aromatic/.test(t);
-  const presupuesto = /economic|menos de|presupuesto|no.*mucha plata/.test(t), regalo = /regal/.test(t);
-  if (visto && !intenso && !frutal && !suave && /cuesta|precio|vale|quiero|stock|queda|hay|tienen|busco|info/.test(t) || (visto && t.split(" ").length <= 5)) {
-    const r = await usar("buscar_productos", { texto: visto!.nombre });
+  const { asesoria: a, voz } = FICHA;
+  const regla = a.reglas.find((x) => new RegExp(x.reconoce).test(t));
+  if (visto && (/cuesta|precio|vale|quiero|stock|queda|hay|tienen|busco|info/.test(t) && !(regla && regla.producto !== visto.id) || t.split(" ").length <= 5)) {
+    const r = await usar("buscar_productos", { texto: visto.nombre });
     if (!r.ok) return di("Puedes ver todos los detalles en la página del producto.");
-    if (visto!.stock <= 0) return di(`${visto!.nombre} no está disponible por ahora. La Cafetera V60 hace un café más suave y sí está disponible.`, ["Quiero la V60"], ["v60"]);
-    return di(`${visto!.nombre} cuesta ${pesos(visto!.precio)}. ${visto!.detalle}. ${visto!.stock < 10 ? `Quedan ${visto!.stock}.` : "Hay disponible."}`, ["Lo quiero", "¿Y un descuento?"], [visto!.id]);
+    if (!hay(visto)) {
+      const otro = PRODUCTOS.find((p) => p.id !== visto.id && hay(p) && (p.tipo ?? !!p.antes) === (visto.tipo ?? !!visto.antes));
+      return otro ? di(`${visto.nombre} no está disponible por ahora. ${otro.nombre} sí lo está.`, [`Quiero ${conArticulo(otro)}`], [otro.id]) : di(`${visto.nombre} no está disponible por ahora.`, ["Ayúdame a elegir"]);
+    }
+    return di(`${visto.nombre} cuesta ${pesos(visto.precio)}. ${visto.detalle ? `${visto.detalle}. ` : ""}${visto.stock !== null && visto.stock < 10 ? `Quedan ${visto.stock}.` : "Hay disponible."}`, ["Lo quiero", "¿Y un descuento?"], [visto.id]);
   }
-  const usa = PRODUCTOS[0].antes!.opciones.find((o) => new RegExp(o.reconoce).test(t))?.nombre;
-  if (usa || intenso || frutal || suave || presupuesto || regalo || /recom|ayud|elegir|cual.*(compro|llevo)|no cacho|empezar|cafe/.test(t)) {
-    if (!usa && !intenso && !frutal && !suave && !presupuesto) return di("¡Te ayudo! ¿Cómo te gusta el café?", ["Suave y dulce", "Intenso", "Frutal", "Algo económico"]);
-    const p = producto(frutal ? "guji" : intenso || presupuesto || usa === "Moka" || usa === "Espresso" ? "alerce" : "huila");
+  if (regla || new RegExp(`recom|ayud|elegir|cual.*(compro|llevo|sirve)|${a.empieza}`).test(t)) {
+    if (!regla) return di(`¡Te ayudo! ${a.pregunta}`, a.opciones);
+    const p = producto(regla.producto);
     const r = await usar("buscar_productos", { texto: p.nombre });
     if (!r.ok) return di("Puedes ver todo el catálogo en la tienda. Si tienes una duda puntual, le aviso al equipo.");
     m.interes = p.id;
-    return di(`${RECOMIENDA[tono]} ${p.nombre}: ${p.detalle.split(" · ")[0].toLowerCase()}, a ${pesos(p.precio)}.`, ["Lo quiero", "Está un poco caro", "¿Cuánto demora el envío?"], [p.id]);
+    const que = p.detalle.split(" · ")[0];
+    return di(`${voz.recomienda[tono]} ${conArticulo(p)}${que ? `: ${que.charAt(0).toLowerCase()}${que.slice(1)}` : ""}, a ${pesos(p.precio)}.`, ["Lo quiero", "Está un poco caro", "¿Cuánto demora el envío?"], [p.id]);
   }
-  if (/^(hola|buenas|hey|buenos|alo)/.test(t) && t.length < 40) return di("¡Hola! ¿Buscas un café, una cafetera o quieres revisar un pedido?", ["Ayúdame a elegir", "¿Dónde está mi pedido?"]);
-  const r = await usar("consultar_tienda", { pregunta: entrada.slice(0, 200) });
-  return r.ok ? di(r.texto) : duda();
+  if (/^(hola|buenas|hey|buenos|alo)/.test(t) && t.length < 40) return di(voz.saludo[tono], ["Ayúdame a elegir", "¿Dónde está mi pedido?"]);
+  return informar();
+
+  async function informar(): Promise<Dicho> {
+    const r = await usar("consultar_tienda", { pregunta: entrada.slice(0, 200) });
+    return r.ok ? di(r.texto, conv.carrito.length ? ["Así está bien"] : ["Ayúdame a elegir"]) : duda();
+  }
 
   // ---------- Partes ----------
   async function duda() {
@@ -131,7 +143,7 @@ export const cerebroSimulado: Cerebro = async ({ conv, entrada, tono, correccion
     const r = await usar("agregar_carrito", { producto: p.id, ...(opcion && { opcion }), ...(m.cantidad && { cantidad: m.cantidad }) });
     if (r.falta === "opcion") { m.espera = "opcion"; m.quiere = p.id; return di(`¡Buena elección! Una cosa antes: ${p.antes!.pregunta.replace("¿E", "¿e")}`, p.antes!.opciones.map((o) => o.nombre)); }
     if (r.falta === "aprobacion") return di("Lo dejo propuesto y el equipo lo confirma por aquí.");
-    if (!r.ok) return p.stock <= 0 ? di(`${p.nombre} no está disponible por ahora. ¿Te muestro algo parecido?`, ["Ayúdame a elegir"]) : di("Puedes agregarlo desde la página del producto.");
+    if (!r.ok) return !hay(p) ? di(`${p.nombre} no está disponible por ahora. ¿Te muestro algo parecido?`, ["Ayúdame a elegir"]) : di("Puedes agregarlo desde la página del producto.");
     m.quiere = undefined; m.interes = p.id; m.cantidad = undefined;
     const detalle = conv.carrito.find((i) => i.id === p.id)?.opcion;
     return di(`Listo, ${p.nombre}${p.antes && detalle ? `, ${detalle},` : ""} está en tu carrito. ¿Lo dejamos así o buscas algo más?`, ["Así está bien", "¿Cuánto demora el envío?"]);

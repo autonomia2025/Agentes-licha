@@ -8,6 +8,8 @@ import { revisarConfig } from "../lib/validar.ts";
 import * as acceso from "../servidor/acceso.ts";
 import { alimentarSimulacion, procesarAvisos, tomarAlerta } from "../servidor/tienda.ts";
 import * as chat from "../servidor/conversaciones.ts";
+import { FICHA } from "../lib/datos.ts";
+import { informar as guardarInformado, resolverMejora as guardarMejora } from "../servidor/ficha.ts";
 import { base } from "../servidor/base.ts";
 import { leerPanel } from "../servidor/panel.ts";
 import * as seg from "../servidor/seguimientos.ts";
@@ -109,6 +111,24 @@ export async function olvidar(id: string) {
   return responder("dueno", async () => {
     if (UUID.test(texto(id))) await chat.olvidar(await base(), id);
     return { hecho: "Respuesta borrada" };
+  });
+}
+
+export async function informar(tema: string, dicho: string) {
+  return responder("dueno", async (u) => {
+    const b = await base();
+    if (!FICHA.informacion.some((d) => d.tema === texto(tema))) return { error: "Ese tema no existe." };
+    await guardarInformado(b, u.correo, tema, texto(dicho));
+    return { hecho: texto(dicho).trim() ? "Guardado. El agente ya lo sabe." : "El agente volverá a preguntarte por esto." };
+  });
+}
+
+export async function resolverMejora(id: string, si: boolean) {
+  return responder("dueno", async (u) => {
+    const b = await base();
+    if (!FICHA.mejoras.some((m) => m.id === texto(id))) return { error: "Esa mejora no existe." };
+    await guardarMejora(b, u.correo, texto(id), si === true);
+    return {};
   });
 }
 

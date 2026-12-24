@@ -1,3 +1,6 @@
 import { CrearClave } from "../../componentes/Entrada.tsx";
+import { marca } from "../../servidor/marca.ts";
 import { aceptarInvitacion, verInvitacion } from "../acciones.ts";
-export default function Pagina() { return <CrearClave ver={verInvitacion} aceptar={aceptarInvitacion} />; }
+
+export const dynamic = "force-dynamic";
+export default async function Pagina() { return <CrearClave marca={await marca()} ver={verInvitacion} aceptar={aceptarInvitacion} />; }

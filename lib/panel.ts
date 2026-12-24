@@ -10,7 +10,7 @@ export interface Miembro { id: string; correo: string; nombre: string; rol: "due
 export interface DatosPanel {
   yo: Omit<Miembro, "activo">; equipo: Miembro[];
   config: Config; apagados: FlujoId[]; casos: Caso[]; tienda: Vista; envios: Envio[]; reloj: number;
-  chats: Conversacion[]; solicitudes: Solicitud[]; saber: Saber[];
+  chats: Conversacion[]; solicitudes: Solicitud[]; saber: Saber[]; informado: Record<string, string>; resueltas: string[];
 }
 export interface Respuesta { datos?: DatosPanel; error?: string; hecho?: string; enlace?: string; chat?: string }
 export type Marcas = Partial<Record<"compro" | "respondio" | "pausado" | "reclamo" | "baja", boolean>>;
@@ -30,6 +30,8 @@ export interface AccionesPanel {
   resolver(id: string, acepta: boolean, texto: string, ensenar: boolean): Promise<Respuesta>;
   quitar(id: string, i: number): Promise<Respuesta>;
   olvidar(id: string): Promise<Respuesta>;
+  informar(tema: string, respuesta: string): Promise<Respuesta>;
+  resolverMejora(id: string, si: boolean): Promise<Respuesta>;
   salir(): Promise<Respuesta>;
 }
 

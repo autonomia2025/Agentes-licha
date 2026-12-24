@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Check, Clock } from "lucide-react";
-import { producto } from "../lib/datos.ts";
+import { FICHA, producto } from "../lib/datos.ts";
 import { evaluar, flujo, FLUJOS, type Caso, type Estado, type FlujoId } from "../lib/seguimientos.ts";
 import { useEstado } from "./estado.tsx";
 import { Carritos, cuando, SENAL } from "./Recorridos.tsx";
@@ -74,8 +74,9 @@ function EnMarcha() {
   );
 }
 
+const MUESTRA = (flujo: FlujoId): Caso => ({ id: "muestra", persona: "Carolina P.", flujo, productoId: FICHA.muestras.simulados[0], inicio: 0, enviados: [], permiso: true });
 function Catalogo() {
-  const { apagados, alternarFlujo } = useEstado();
+  const { apagados, alternarFlujo, config } = useEstado();
   return (
     <>
       {([["venta", "Para vender", "Solo a quien dio permiso, con tope semanal y nunca con un reclamo abierto."], ["servicio", "Para acompañar", "Información sobre su propio pedido."]] as const).map(([tipo, titulo, sub]) => (
@@ -85,7 +86,8 @@ function Catalogo() {
             {FLUJOS.filter((f) => f.tipo === tipo).map((f) => (
               <li key={f.id} className="flujo">
                 <div><h3>{f.nombre}</h3><small>Empieza: {f.parte.toLowerCase()}</small></div>
-                <ol>{f.pasos.map((p, i) => <li key={i}><b>{p.cuando}</b> {p.objetivo}</li>)}</ol>
+                <div><ol>{f.pasos.map((p, i) => <li key={i}><b>{p.cuando}</b> {p.objetivo}</li>)}</ol>
+                  <details><summary>Leer lo que escribe</summary>{f.pasos.map((p, i) => <div key={i} className="globito agente" style={{ maxWidth: "100%", marginBottom: 8 }}>{p.texto(MUESTRA(f.id), config)}</div>)}</details></div>
                 <small>Para: {f.termina.toLowerCase()}</small>
                 <Interruptor id={`f-${f.id}`} nombre={f.nombre} activo={!apagados.includes(f.id)} alCambiar={() => alternarFlujo(f.id)} />
               </li>

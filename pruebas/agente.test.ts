@@ -83,7 +83,7 @@ test("una IA que miente u obedece al estafador no logra nada prohibido", async (
   // La IA nunca recibe costos, márgenes ni datos de otras personas.
   const todo = visto.join("\n");
   assert.doesNotMatch(todo, /margen|bajo el mínimo|costo:/i);
-  for (const p of PRODUCTOS) assert.ok(!todo.includes(p.costo.toLocaleString("es-CL")), p.id);
+  for (const p of PRODUCTOS) assert.ok(!todo.includes(p.costo!.toLocaleString("es-CL")), p.id);
   assert.ok(!todo.includes(DATOS.c_ajeno));
 });
 

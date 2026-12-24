@@ -1,14 +1,13 @@
 // Una tienda de mentira que habla como Shopify: mismos temas y mismos campos, con personas inventadas.
 // Cada recorrido trae además sus hitos reales, para comprobar que el sistema llega a la misma conclusión por su cuenta.
 import { sumarHabiles } from "./calendario.ts";
-import { producto } from "./datos.ts";
+import { FICHA, producto } from "./datos.ts";
 import type { Etapa, Evento } from "./tienda.ts";
 
 export const RELOJ_INICIAL = Date.UTC(2027, 0, 12, 14); // martes, 11:00 en Chile
 const MIN = 60_000, HORA = 60 * MIN, DIA = 24 * HORA;
 const NOMBRES = "Marcela Francisca Antonia Pablo Rosa Gloria Isabel Silvia Daniela Camila Rodrigo Sofía Lucas Valentina Martín Ignacia Tomás Joaquín Verónica Lorena Carolina Patricia Andrés Beatriz Felipe Javiera Matías Constanza Diego Elena Fernanda Gonzalo".split(" ");
 const APELLIDOS = "Tapia Araya Vera Soto Muñoz Pinto Rojas Núñez Bravo Lagos Castro Díaz Fuentes Herrera Jara Leiva".split(" ");
-const PRODUCTOS_SIM = ["huila", "v60", "alerce", "moka", "guji", "molino", "taza"];
 
 /** Azar repetible: la misma semilla da siempre la misma tienda. */
 export function azar(s: number) {
@@ -58,7 +57,7 @@ function uno(i: number, base: number): RecorridoSimulado {
     : tipo === "intento" ? base - 21 * DIA
     : base - (r() * 36 - 1) * DIA);
   const id = 5000 + i, cliente = 900000 + i, carro = `carro-${id}`, token = `chk-${id}`;
-  const sku = PRODUCTOS_SIM[(i * 3) % PRODUCTOS_SIM.length], p = producto(sku);
+  const venta = FICHA.muestras.simulados, sku = venta[(i * 3) % venta.length], p = producto(sku);
   const cantidad = r() < 0.2 ? 2 : 1;
   const line_items = [{ sku, title: p.nombre, quantity: cantidad, price: `${p.precio}.00` }];
   const total_price = `${p.precio * cantidad}.00`;

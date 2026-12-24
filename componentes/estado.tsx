@@ -1,7 +1,8 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Conversacion, Solicitud } from "../lib/agente.ts";
-import { CONFIG_INICIAL, MEJORAS, type Mejora } from "../lib/datos.ts";
+import { CONFIG_INICIAL, FICHA, usarFicha } from "../lib/datos.ts";
+import type { Dato, Ficha, Mejora } from "../lib/ficha.ts";
 import { mensajeriaSimulada, type Envio } from "../lib/conexiones.ts";
 import * as demo_ from "../lib/demostracion.ts";
 import type { Saber } from "../lib/negocio.ts";
@@ -28,6 +29,7 @@ interface Estado {
   responderChat: (id: string, texto: string) => void; estadoChat: (id: string, e: Conversacion["estado"]) => void; olvidar: (id: string) => void;
   /** La conversación de quien prueba la tienda como comprador. */
   miChat?: Conversacion; pensando: string; hablar: (texto: string) => void; quitar: (i: number) => void; otroChat: () => void;
+  informacion: Dato[]; informar: (tema: string, respuesta: string) => void;
   mejoras: (Mejora & { aplicada?: boolean })[]; aplicarMejora: (id: string, si: boolean) => void;
   vistaTienda: VistaTienda; tomarAlerta: (pedido: string, tipo: string) => void;
   casoElegido: string; elegirCaso: (id: string) => void;
@@ -39,14 +41,17 @@ interface Estado {
 const Ctx = createContext<Estado | null>(null);
 export const useEstado = () => useContext(Ctx)!;
 
-export function Proveedor({ servidor: inicial, children }: { servidor?: Servidor; children: ReactNode }) {
+export function Proveedor({ servidor: inicial, ficha, children }: { servidor?: Servidor; ficha?: Ficha | null; children: ReactNode }) {
+  const [informado, setInformado] = useState(inicial?.datos.informado ?? {});
+  usarFicha(ficha, informado);
   const [vista, setVista] = useState<Vista>("inicio");
-  const [config, setConfig] = useState(inicial?.datos.config ?? CONFIG_INICIAL);
+  const [config, setConfig] = useState<Config>(inicial?.datos.config ?? { ...CONFIG_INICIAL, ...ficha?.config });
   const [chatElegido, setChatElegido] = useState("");
   const [miId, setMiId] = useState("");
   const [pensando, setPensando] = useState("");
-  const [mejoras, setMejoras] = useState<Estado["mejoras"]>(MEJORAS);
-  const [demo, setDemo] = useState<Demo | null>(() => (inicial ? null : demo_.iniciar(CONFIG_INICIAL)));
+  const [resueltas, setResueltas] = useState<string[]>(inicial?.datos.resueltas ?? []);
+  const mejoras = useMemo<Estado["mejoras"]>(() => FICHA.mejoras.map((m) => ({ ...m, aplicada: resueltas.includes(m.id) })), [resueltas, ficha]);
+  const [demo, setDemo] = useState<Demo | null>(() => (inicial ? null : demo_.iniciar({ ...CONFIG_INICIAL, ...ficha?.config })));
   const [casoElegido, setCasoElegido] = useState("");
   const [apagados, setApagados] = useState<FlujoId[]>(inicial?.datos.apagados ?? []);
   const [aviso, setAviso] = useState<{ texto: string; deshacer?: () => void; n: number } | null>(null);
@@ -75,7 +80,7 @@ export function Proveedor({ servidor: inicial, children }: { servidor?: Servidor
   useEffect(() => {
     if (!muestra) return;
     let sigue = true;
-    demo_.sembrar(muestra, CONFIG_INICIAL).then((d) => sigue && setDemo((x) => (x === muestra ? d : x)));
+    demo_.sembrar(muestra, { ...CONFIG_INICIAL, ...FICHA.config }).then((d) => sigue && setDemo((x) => (x === muestra ? d : x)));
     return () => { sigue = false; };
   }, [muestra]);
 
@@ -85,6 +90,8 @@ export function Proveedor({ servidor: inicial, children }: { servidor?: Servidor
   const reloj = useRef<ReturnType<typeof setTimeout>>(undefined);
   const acciones = inicial?.acciones;
   const recibir = useCallback((d: DatosPanel) => {
+    setInformado(d.informado);
+    setResueltas(d.resueltas);
     setDatos(d); setApagados(d.apagados);
     setConfig({ ...d.config, ...porGuardar.current });
   }, []);
@@ -153,6 +160,12 @@ export function Proveedor({ servidor: inicial, children }: { servidor?: Servidor
       cambiarDemo((d) => demo_.estadoChat(d, id, e));
       avisar({ agente: "El agente sigue desde aquí", persona: "Ahora respondes tú", cerrada: "Conversación resuelta" }[e]);
     },
+    informacion: FICHA.informacion,
+    informar: (tema, respuesta) => {
+      if (acciones) return void pedir((a) => a.informar(tema, respuesta));
+      setInformado((x) => ({ ...x, [tema]: respuesta }));
+      avisar(respuesta.trim() ? "Guardado. El agente ya lo sabe." : "El agente volverá a preguntarte por esto.");
+    },
     olvidar: (id) => acciones ? void pedir((a) => a.olvidar(id)) : cambiarDemo((d) => ({ ...d, saber: d.saber.filter((s) => s.id !== id) })),
     resolver: async (s, acepta, texto = "", ensenar = false) => {
       if (acciones) { const r = await pedir((a) => a.resolver(s.id, acepta, texto, ensenar)); return !!r && !r.error; }
@@ -164,7 +177,10 @@ export function Proveedor({ servidor: inicial, children }: { servidor?: Servidor
     },
     servidor: acciones && datos && { datos, acciones }, pedir,
     cambiar: (c) => { setConfig((x) => ({ ...x, ...c })); if (acciones) guardar(c); },
-    aplicarMejora: (id, si) => setMejoras((l) => l.map((m) => (m.id === id ? { ...m, aplicada: si } : m))),
+    aplicarMejora: (id, si) => {
+      setResueltas((l) => (si ? [...l, id] : l.filter((x) => x !== id)));
+      if (acciones) void pedir((a) => a.resolverMejora(id, si));
+    },
     ...seg, apagados, casoElegido,
     elegirCaso: (id) => { setCasoElegido(id); if (id && vista !== "acciones") ir("acciones"); },
     tomarAlerta: (pedido, tipo) => {
@@ -195,7 +211,7 @@ export function Proveedor({ servidor: inicial, children }: { servidor?: Servidor
     },
     alternarFlujo: (id) => acciones ? void pedir((a) => a.flujo(id)) : setApagados((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id])),
     reiniciar: () => { setDemo(demo_.iniciar(config)); setCasoElegido(""); setChatElegido(""); setMiId(""); },
-  }), [vista, ir, config, actividad, esperan, mejoras, avisar, chatElegido, miId, pensando, hablar, cambiarDemo, seg, apagados, acciones, datos, pedir, guardar, demo, casoElegido]);
+  }), [vista, ir, config, actividad, esperan, mejoras, avisar, chatElegido, miId, pensando, hablar, cambiarDemo, seg, apagados, acciones, datos, pedir, guardar, demo, casoElegido, informado]);
 
   return (
     <Ctx.Provider value={valor}>

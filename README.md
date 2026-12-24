@@ -2,7 +2,7 @@
 
 Agente de ventas y atención para **una** tienda online: un panel privado para el dueño y un asistente dentro de la tienda. No es un SaaS y no hace llamadas.
 
-**Estado:** en construcción. Una tienda simulada alimenta clientes, pedidos, atrasos y seguimientos, que se guardan en una base de datos junto con los límites y el ingreso. El agente ya conversa, comprueba la identidad, pide aprobaciones y entrega casos a una persona. El gráfico de Inicio y Mejoras todavía muestran datos ficticios. Todavía no hay conexión con Shopify, WhatsApp ni un modelo de lenguaje: las respuestas las arma un cerebro simulado.
+**Estado:** en construcción. Una tienda simulada alimenta clientes, pedidos, atrasos y seguimientos, que se guardan en una base de datos junto con los límites y el ingreso. El agente ya conversa, comprueba la identidad, pide aprobaciones y entrega casos a una persona. Las cifras de ventas son ficticias y solo aparecen en la tienda inventada. Todavía no hay conexión con Shopify, WhatsApp ni un modelo de lenguaje: las respuestas las arma un cerebro simulado.
 
 El camino completo está en [PLAN.md](PLAN.md) y las cuentas necesarias en [ACCESOS.md](ACCESOS.md).
 
@@ -17,6 +17,16 @@ npm run dev
 `preparar` crea las tablas y entrega un enlace para crear la clave; `--prueba` pone en marcha la tienda simulada, con personas inventadas. Hazlo con el panel detenido. Sin `DATABASE_URL` se usa una base local en `.datos`. Con esa variable se usa Postgres, y en producción es obligatoria.
 
 `npm test` corre las pruebas (con `DATABASE_URL_PRUEBAS` también sobre un Postgres real) y `npm run vista-previa` genera la demo en un solo archivo HTML.
+
+### La ficha de la tienda
+
+Nombre, colores, productos, voz y respuestas están en una ficha (`lib/ficha.ts`). La de ejemplo es inventada. La real se guarda en un archivo `*.privada.json`, que git ignora, y se carga en la base:
+
+```bash
+npm run ficha -- tienda.privada.json
+```
+
+Cárgala antes de `preparar --prueba`. Para ver la demo con esa ficha: `npm run vista-previa -- tienda.privada.json`.
 
 ## Qué lo hace distinto
 
@@ -51,7 +61,10 @@ El modelo de lenguaje propondrá; las reglas deciden.
 | `lib/resolver.ts` | Lo que pasa cuando el equipo aprueba, rechaza o responde |
 | `servidor/conversaciones.ts` | Guarda las conversaciones y las hace avanzar |
 | `pruebas/bateria.ts` | Conversaciones de prueba: preguntas, reclamos y engaños |
-| `lib/datos.ts` | Datos ficticios |
+| `lib/ficha.ts` | Qué lleva la ficha de una tienda y cómo se revisa |
+| `lib/ficha-ejemplo.ts` | La tienda inventada |
+| `lib/datos.ts` | La ficha en uso |
+| `servidor/ficha.ts` | Guarda la ficha y lo que el dueño completa |
 | `componentes/` | Pantallas |
 
 ## Antes de conectar una tienda real

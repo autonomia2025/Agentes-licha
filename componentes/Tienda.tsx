@@ -1,9 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Check, Eye, EyeOff, Hand, LayoutDashboard, Minus, RotateCcw, SendHorizontal, ShoppingBag, X } from "lucide-react";
-import { SALUDO } from "../lib/cerebro-simulado.ts";
 import { precioCon } from "../lib/herramientas.ts";
-import { pesos, producto, PRODUCTOS, TIENDA } from "../lib/datos.ts";
+import { conArticulo, FICHA, hay, pesos, producto, PRODUCTOS, TIENDA } from "../lib/datos.ts";
 import { useEstado } from "./estado.tsx";
 import { Dibujo } from "./piezas.tsx";
 
@@ -60,7 +59,7 @@ export function Tienda() {
   return (
     <div className={`tienda ${abierto ? "con-chat" : ""}`}>
       <header className="vidrio barra-tienda fila">
-        <b className="crece">{TIENDA}</b>
+        <div className="crece">{FICHA.logo ? <img className="logo" src={FICHA.logo} alt={TIENDA} /> : <b>{TIENDA}</b>}</div>
         <button className="boton" onClick={() => ir("inicio")}><LayoutDashboard size={18} />Panel</button>
         <button className="boton" onClick={() => setVerCarrito((v) => !v)} aria-expanded={verCarrito} aria-label={`Carrito, ${carrito.length} productos`}><ShoppingBag size={18} />{pesos(total)}</button>
       </header>
@@ -79,18 +78,18 @@ export function Tienda() {
         </section>
       )}
       <section className="portada">
-        <div><h1>Café recién tostado, a tu manera</h1><p>Cuéntanos cómo te gusta y te ayudamos a elegir el tuyo, con la molienda justa.</p><button className="boton fuerte" onClick={() => enviar("Ayúdame a elegir")}>Ayúdame a elegir</button></div>
-        <Escena />
+        <div><h1>{FICHA.portada.titulo}</h1><p>{FICHA.portada.texto}</p><button className="boton fuerte" onClick={() => enviar("Ayúdame a elegir")}>Ayúdame a elegir</button></div>
+        {FICHA.portada.imagen ? <img className="escena foto" src={FICHA.portada.imagen} alt={FICHA.portada.descripcion ?? ""} /> : <Escena />}
       </section>
       <section className="productos" aria-label="Productos">
         {PRODUCTOS.map((p) => (
           <article key={p.id} className="vidrio producto">
             <Dibujo p={p} /><h3>{p.nombre}</h3><small>{p.detalle}</small>
-            <div className="fila entre"><b>{pesos(p.precio)}</b><button className="boton" disabled={!p.stock} onClick={() => enviar(p.dibujo === "bolsa" ? `Quiero ${p.nombre}` : `Quiero la ${p.nombre}`)}>{p.stock ? "Elegir" : "Agotado"}</button></div>
+            <div className="fila entre"><b>{pesos(p.precio)}</b><button className="boton" disabled={!hay(p)} onClick={() => enviar(`Quiero ${conArticulo(p)}`)}>{hay(p) ? "Elegir" : "Agotado"}</button></div>
           </article>
         ))}
       </section>
-      <p className="nota">Tienda, productos y precios ficticios.</p>
+      <p className="nota">{FICHA.ficticia ? "Tienda, productos y precios ficticios." : "Vista de prueba para conversar con el agente. No es la tienda y aquí no se compra."}</p>
 
       {!abierto ? <button className="boton fuerte abrir" onClick={() => setAbierto(true)}><span className="orbe" style={{ width: 32, height: 32 }} />¿Te ayudo?</button> : (
         <section className="vidrio asistente" aria-label="Asistente de la tienda">
@@ -101,13 +100,13 @@ export function Tienda() {
             <button className="boton redondo" aria-label="Minimizar" onClick={() => setAbierto(false)}><Minus size={19} /></button>
           </header>
           <div className="mensajes" ref={caja} aria-live="polite">
-            <div className="globito cliente">{SALUDO[config.tono]}</div>
+            <div className="globito cliente">{FICHA.voz.saludo[config.tono]}</div>
             {lineas.map((l, i) => (
               <div key={i} style={{ display: "contents" }}>
                 {adentro && !!l.pasos?.length && <div className="por-dentro" style={{ alignSelf: "flex-start" }}>{l.pasos.map((p, k) => <span key={k} className={p.freno ? "freno" : ""} style={{ justifyContent: "flex-start" }}>{p.freno ? <Hand size={14} /> : <Check size={14} />}{p.texto}</span>)}</div>}
                 {/* En la tienda, quien escribe es el comprador: sus mensajes van a la derecha. */}
                 <div className={`globito ${l.de === "cliente" ? "agente" : "cliente"}`}>{l.texto}</div>
-                {l.productos?.map((id) => { const p = producto(id); return <div key={id} className="tarjeta"><Dibujo p={p} /><div><h3>{p.nombre}</h3><small>{pesos(precio(id))}</small></div><button className="boton" disabled={!p.stock || !!pensando} onClick={() => enviar(p.dibujo === "bolsa" ? `Agrega ${p.nombre}` : `Agrega la ${p.nombre}`)}>Agregar</button></div>; })}
+                {l.productos?.map((id) => { const p = producto(id); return <div key={id} className="tarjeta"><Dibujo p={p} /><div><h3>{p.nombre}</h3><small>{pesos(precio(id))}</small></div><button className="boton" disabled={!hay(p) || !!pensando} onClick={() => enviar(`Agrega ${conArticulo(p)}`)}>Agregar</button></div>; })}
               </div>
             ))}
             {pensando && ultima?.de !== "cliente" && <div className="globito agente">{pensando}</div>}
