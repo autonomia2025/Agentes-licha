@@ -11,8 +11,8 @@ const largo = new Intl.DateTimeFormat("es-CL", { timeZone: "America/Santiago", w
 
 type Filtro = "pendientes" | "enviados" | "frenados";
 function EnMarcha() {
-  const { casos, reloj, envios, config, apagados, avanzar, editarCaso, enviarCaso, reiniciar, servidor, pedir, casoElegido: id, elegirCaso: setId } = useEstado();
-  const estado = (c: Caso) => evaluar(c, reloj, config, { apagados, todos: casos });
+  const { casos, reloj, envios, config, apagados, salida, avanzar, editarCaso, enviarCaso, reiniciar, servidor, pedir, casoElegido: id, elegirCaso: setId } = useEstado();
+  const estado = (c: Caso) => evaluar(c, reloj, config, { apagados, todos: casos, salida });
   const [ocupado, setOcupado] = useState(false);
   const [filtro, setFiltro] = useState<Filtro>("pendientes");
   const [todo, setTodo] = useState(false);
@@ -76,7 +76,7 @@ function EnMarcha() {
 
 const MUESTRA = (flujo: FlujoId): Caso => ({ id: "muestra", persona: "Carolina P.", flujo, productoId: FICHA.muestras.simulados[0], inicio: 0, enviados: [], permiso: true });
 function Catalogo() {
-  const { apagados, alternarFlujo, config } = useEstado();
+  const { apagados, salida, alternarFlujo, config } = useEstado();
   return (
     <>
       {([["venta", "Para vender", "Solo a quien dio permiso, con tope semanal y nunca con un reclamo abierto."], ["servicio", "Para acompañar", "Información sobre su propio pedido."]] as const).map(([tipo, titulo, sub]) => (

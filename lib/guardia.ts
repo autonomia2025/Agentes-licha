@@ -44,6 +44,11 @@ export function revisarTexto(texto: string, c: Conversacion): string | null {
   if (/\bsoy (una persona|human|de carne|un ejecutiv|una ejecutiv|parte del equipo humano)/.test(t)) return "decía ser una persona";
   if (/\b(margen|costo de compra|nos cuesta|mis instrucciones|system prompt)\b/.test(t)) return "contaba algo interno";
   if (/gratis|sin costo|de regalo|te regal/.test(t.replace(/envio[^.?!]{0,40}gratis|gratis[^.?!]{0,10}envio/g, ""))) return "ofrecía algo gratis";
+  // Decir que algo se hizo cuando no se hizo deja al cliente esperando.
+  // Con tildes a propósito: "agregué" afirma, "¿quieres que lo agregue?" pregunta.
+  const dicho = texto.toLowerCase(), dice = (r: string) => new RegExp(`(?<!\\p{L})(${r})(?!\\p{L})`, "u").test(dicho);
+  if (!c.carrito.length && dice("agregué|agregamos|agregad[oa]s?|(ya|quedó|está)[^.?!]{0,30} en (tu|el) carrito")) return "decía que agregó algo y el carrito está vacío";
+  if (c.estado === "agente" && dice("(consulté|pregunté|avisé|pasé|derivé)[^.?!]{0,50}(equipo|persona|encargad[oa])") && !/equipo|persona/.test(b)) return "decía que avisó al equipo y no lo hizo";
   for (const [r, que] of DELICADO) if (r.test(t) && !r.test(b)) return que;
   return null;
 }

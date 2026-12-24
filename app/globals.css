@@ -182,6 +182,7 @@ ol{margin:0;padding:0;list-style:none}
 .hace{padding:14px 16px;border-radius:20px;background:light-dark(rgb(255 255 255/.8),rgb(255 255 255/.1))}
 .buscador{flex:0 1 280px}
 .todo{width:100%;text-align:left}
+a.boton{text-decoration:none}
 .enlace{text-decoration:underline;min-height:44px}
 
 /* Ingreso y accesos */

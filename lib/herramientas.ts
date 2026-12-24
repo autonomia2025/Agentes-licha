@@ -17,7 +17,8 @@ const si = (texto: string, x: Partial<Resultado> = {}): Resultado => ({ ok: true
 const paso = (m: Mesa, texto: string, freno?: boolean) => { if (!m.pasos.some((p) => p.texto === texto)) m.pasos.push({ texto, ...(freno && { freno }) }); };
 const hallar = (x: string): Producto | undefined => PRODUCTOS.find((p) => p.id === limpiar(x)) ?? nombrados(x)[0];
 export const precioCon = (p: Producto, descuento = 0) => Math.round(p.precio * (1 - descuento / 100));
-const dichoPorCliente = (m: Mesa) => m.conv.mensajes.filter((x) => x.de === "cliente").map((x) => x.texto.toLowerCase()).join("\n");
+/** Lo que escribió el cliente. Por correo, su dirección también vale: la respuesta solo le llega a esa casilla. */
+const dichoPorCliente = (m: Mesa) => [...m.conv.mensajes.filter((x) => x.de === "cliente").map((x) => x.texto.toLowerCase()), m.conv.canal === "correo" ? m.conv.contacto.correo ?? "" : ""].join("\n");
 
 const AFIRMA = new Set("si dale ok okey ya claro confirmo confirmado correcto perfecto bueno obvio acepto listo adelante hazlo cancelalo cancela cancelar cambiala cambialo quiero puedes por favor gracias esta bien de acuerdo una eso es asi lo la el pedido escribeme agregalo agregala devolucion porfa sipo".split(" "));
 const PARTE = /^(si|dale|ok|okey|ya|claro|confirm|correcto|perfecto|bueno|obvio|acepto|listo|adelante|hazlo|de acuerdo|esta bien|sipo)/;
@@ -124,6 +125,16 @@ export const HERRAMIENTAS = {
       m.efectos.push(avisarCarrito(m.conv, m.mundo.ahora));
       avisarContacto(m);
       return si(`Agregado: ${p.nombre}${op ? `, ${op.detalle}` : ""}, a ${pesos(precioCon(p, m.conv.descuentos[p.id]))}.`, { productos: [p.id] });
+    },
+  },
+  enlace_pago: {
+    para: "Entregar el enlace para pagar lo que hay en el carrito, cuando el cliente ya decidió.", campos: {},
+    async usar(m) {
+      if (!m.conv.carrito.length) return no("El carrito está vacío. Primero agrega lo que quiere.");
+      const url = await m.mundo.enlacePago?.(m.conv);
+      if (!url) return no("No hay enlace para pagar. Dile que termine su compra en la página del producto.");
+      paso(m, "Entregó el enlace para pagar");
+      return si(`Enlace para pagar: ${url}`);
     },
   },
   ofrecer_descuento: {

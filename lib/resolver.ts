@@ -44,7 +44,7 @@ export function resolver(previa: Conversacion, s: Solicitud, acepta: boolean, te
     decir({
       devolucion: `Aprobamos tu solicitud por el pedido ${s.pedido}. Te contamos por aquí los pasos que siguen.`,
       cancelacion: `Aprobamos la cancelación del pedido ${s.pedido}. Te avisamos por aquí cuando esté lista.`,
-      direccion: `Recibido: el pedido ${s.pedido} se enviará a la nueva dirección.`,
+      direccion: `Aprobamos el cambio de dirección del pedido ${s.pedido}. Te avisamos por aquí cuando esté listo.`,
     }[s.tipo]);
   }
   return { conv, efectos, solicitud: { ...s, estado: acepta ? "aprobada" : "rechazada", quien } };

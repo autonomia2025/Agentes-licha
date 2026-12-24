@@ -8,5 +8,7 @@ export default {
   reactStrictMode: true,
   poweredByHeader: false,
   serverExternalPackages: ["pg", "@electric-sql/pglite"],
+  // El servidor crea sus propias tablas al partir: necesita estos archivos.
+  outputFileTracingIncludes: { "/**": ["./migraciones/**"] },
   headers: async () => [{ source: "/:ruta*", headers: seguridad }],
 };

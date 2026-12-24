@@ -1,6 +1,7 @@
 // La ficha de la tienda vive en la base de datos: así el código puede ser público y la marca no.
 import { CONFIG_INICIAL, usarFicha } from "../lib/datos.ts";
 import { revisarFicha, type Ficha } from "../lib/ficha.ts";
+import { conCatalogo } from "../lib/shopify.ts";
 import type { Base } from "./base.ts";
 
 const VIGENCIA = 30_000;
@@ -9,8 +10,9 @@ let leida = 0, actual: Ficha | null = null;
 /** Deja en uso la ficha guardada. Se vuelve a leer cada 30 segundos. */
 export async function ponerFicha(b: Base, ahora = Date.now(), forzar = false): Promise<Ficha | null> {
   if (!forzar && ahora - leida < VIGENCIA) return actual;
-  const [a] = await b.q("select ficha, informado from ajustes");
-  actual = a?.ficha ?? null;
+  const [a] = await b.q("select ficha, informado, catalogo from ajustes");
+  const f: Ficha | null = a?.ficha ?? null;
+  actual = f && { ...f, productos: conCatalogo(f.productos, a?.catalogo ?? {}) };
   usarFicha(actual, a?.informado ?? {});
   leida = ahora;
   return actual;

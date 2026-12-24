@@ -57,3 +57,28 @@ export function CrearClave({ marca, ver, aceptar }: { marca: Marca; ver: (t: str
     </Hoja>
   );
 }
+
+export function Instalar({ marca, instalar }: { marca: Marca; instalar: (x: { clave: string; correo: string; nombre: string; ficha: string }) => Promise<{ token: string } | { error: string }> }) {
+  const [error, setError] = useState<string | null>(null);
+  const [espera, empezar] = useTransition();
+  return (
+    <Hoja marca={marca} titulo="Primera vez" texto="Esto se hace una sola vez, al publicar el panel.">
+      <form onSubmit={(e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget), dato = (k: string) => String(f.get(k) ?? ""), archivo = f.get("ficha") as File;
+        empezar(async () => {
+          const r = await instalar({ clave: dato("instalacion"), correo: dato("correo"), nombre: dato("nombre"), ficha: archivo?.size ? await archivo.text() : "" }).catch(() => ({ error: "No se pudo completar. Inténtalo de nuevo." }));
+          if ("error" in r) setError(r.error); else location.assign(`/invitacion#${r.token}`);
+        });
+      }}>
+        <label>Clave de instalación<input className="dato" name="instalacion" type="password" autoComplete="off" required aria-describedby="cual" /></label>
+        <small id="cual">Es el valor de CRON_SECRET en el hosting.</small>
+        <label>Tu nombre<input className="dato" name="nombre" autoComplete="name" required maxLength={80} /></label>
+        <label>Tu correo<input className="dato" name="correo" type="email" autoComplete="username" required /></label>
+        <label>Ficha de la tienda<input className="dato" style={{ paddingTop: 11 }} name="ficha" type="file" accept=".json,application/json" /></label>
+        <Problema texto={error} />
+        <button className="boton fuerte" disabled={espera}>{espera ? "Preparando…" : "Instalar"}</button>
+      </form>
+    </Hoja>
+  );
+}

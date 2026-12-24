@@ -2,7 +2,7 @@
 
 Agente de ventas y atención para **una** tienda online: un panel privado para el dueño y un asistente dentro de la tienda. No es un SaaS y no hace llamadas.
 
-**Estado:** en construcción. Una tienda simulada alimenta clientes, pedidos, atrasos y seguimientos, que se guardan en una base de datos junto con los límites y el ingreso. El agente ya conversa, comprueba la identidad, pide aprobaciones y entrega casos a una persona. Las cifras de ventas son ficticias y solo aparecen en la tienda inventada. Todavía no hay conexión con Shopify, WhatsApp ni un modelo de lenguaje: las respuestas las arma un cerebro simulado.
+**Estado:** construido, sin cuentas reales. Las conexiones con Shopify, OpenRouter, Resend y Kapso están escritas y probadas contra servicios de mentira (`pruebas/servicios.ts`). Sin una tienda conectada todo corre con una tienda simulada y personas inventadas.
 
 El camino completo está en [PLAN.md](PLAN.md) y las cuentas necesarias en [ACCESOS.md](ACCESOS.md).
 
@@ -17,6 +17,10 @@ npm run dev
 `preparar` crea las tablas y entrega un enlace para crear la clave; `--prueba` pone en marcha la tienda simulada, con personas inventadas. Hazlo con el panel detenido. Sin `DATABASE_URL` se usa una base local en `.datos`. Con esa variable se usa Postgres, y en producción es obligatoria.
 
 `npm test` corre las pruebas (con `DATABASE_URL_PRUEBAS` también sobre un Postgres real) y `npm run vista-previa` genera la demo en un solo archivo HTML.
+
+### Conectar una tienda real
+
+Los pasos están en [ACCESOS.md](ACCESOS.md). Casi todo se hace desde el panel. También hay guiones: `npm run conexiones` comprueba cada servicio, `importar` y `comparar` hacen lo mismo que los botones, `plantillas` muestra los mensajes de WhatsApp y `bateria-ia` repite la batería con la IA real (tiene costo).
 
 ### La ficha de la tienda
 
@@ -40,7 +44,7 @@ Cárgala antes de `preparar --prueba`. Para ver la demo con esa ficha: `npm run 
 
 ## Cómo está armado
 
-El modelo de lenguaje propondrá; las reglas deciden.
+El modelo de lenguaje propone; las reglas deciden. Tener una clave no enciende nada: cada salida tiene un interruptor del dueño.
 
 | Archivo | Qué hace |
 | --- | --- |
@@ -48,7 +52,12 @@ El modelo de lenguaje propondrá; las reglas deciden.
 | `lib/seguimientos.ts` | Las 11 acciones: a quién escribir, cuándo y cuándo parar |
 | `lib/tienda.ts` | Convierte los avisos de la tienda en etapas, atrasos y seguimientos |
 | `lib/tienda-simulada.ts` | Tienda de mentira que manda los mismos avisos que Shopify |
-| `lib/conexiones.ts` | Puertas a los servicios externos, hoy simuladas |
+| `lib/conexiones.ts`, `servidor/puertas.ts` | Puertas a los servicios externos: qué falta, qué está encendido y desde cuándo |
+| `servidor/shopify.ts`, `lib/shopify.ts` | Lee la tienda, la compara y hace lo aprobado |
+| `servidor/canales.ts`, `servidor/entrada.ts` | Correo y WhatsApp: lo que sale y lo que llega |
+| `lib/plantillas.ts` | Los mensajes que Meta debe aprobar, sacados de los seguimientos |
+| `servidor/gestiones.ts`, `servidor/pagar.ts` | Cancelaciones aprobadas y enlace para pagar |
+| `servidor/chat.ts`, `public/chat.js` | El chat en la página de la tienda |
 | `servidor/` | Base de datos, ingreso con clave y seguimientos guardados |
 | `app/acciones.ts` | Lo que el panel puede pedir; revisa sesión, permiso y datos |
 | `app/api/shopify/` | Recibe los avisos de Shopify y comprueba su firma |
@@ -57,7 +66,8 @@ El modelo de lenguaje propondrá; las reglas deciden.
 | `lib/agente.ts` | Una conversación, paso a paso |
 | `lib/herramientas.ts` | Lo único que el agente puede hacer, siempre con las reglas |
 | `lib/guardia.ts` | Revisa cada respuesta: sin respaldo, no sale |
-| `lib/cerebro-simulado.ts` | Respuestas simuladas; aquí se conectará el modelo |
+| `lib/ia.ts`, `servidor/ia.ts` | El modelo de lenguaje: instrucciones y herramientas |
+| `lib/cerebro-simulado.ts` | Respuestas simuladas, para la demostración y las pruebas |
 | `lib/resolver.ts` | Lo que pasa cuando el equipo aprueba, rechaza o responde |
 | `servidor/conversaciones.ts` | Guarda las conversaciones y las hace avanzar |
 | `pruebas/bateria.ts` | Conversaciones de prueba: preguntas, reclamos y engaños |

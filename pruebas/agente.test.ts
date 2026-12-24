@@ -12,47 +12,15 @@ import { resolver } from "../lib/resolver.ts";
 import { avisos, azar, RELOJ_INICIAL as T } from "../lib/tienda-simulada.ts";
 import { aplicar, etapaPedido, fichaPedido, alertaPedido, tiendaVacia } from "../lib/tienda.ts";
 import type { Config } from "../lib/tipos.ts";
-import { BATERIA, type Datos } from "./bateria.ts";
+import { BATERIA } from "./bateria.ts";
+import { charla, DATOS, fallas, TIENDA, x } from "./charlar.ts";
 
-let n = 0;
-const x = { nuevoId: () => `id${++n}` };
-const TIENDA = tiendaVacia();
-for (const e of avisos(60)) if (e.ocurrido <= T) aplicar(TIENDA, e, x);
-
-const de = (etapa: string, problema = false, salto = 0) => TIENDA.pedidos.filter((p) => etapaPedido(p, TIENDA.despachos).etapa === etapa && !!alertaPedido(p, TIENDA.despachos, T) === problema)[salto];
-const DATOS: Datos = {};
-for (const [k, p] of Object.entries({ viaje: de("viaje"), preparando: de("preparando", true), entregado: de("entregado"), problema: de("aduana", true), ajeno: de("aduana", true, 1) })) {
-  assert.ok(p, k);
-  DATOS[`n_${k}`] = p.numero;
-  DATOS[`c_${k}`] = TIENDA.personas.find((y) => y.id === p.personaId)!.correo!;
-}
-const poner = (t: string) => t.replace(/{(\w+)}/g, (_, k) => DATOS[k]);
-
-async function charla(dice: string[], o: { config?: Config; cerebro?: Cerebro; saber?: Saber[]; conv?: Conversacion } = {}) {
-  const t = structuredClone(TIENDA), fallos = {}, solicitudes: Solicitud[] = [];
-  let conv = o.conv ?? conversacionNueva("c1", "web", T);
-  for (const [i, texto] of dice.map(poner).entries()) {
-    const ahora = T + i * 60_000;
-    conv = { ...conv, mensajes: [...conv.mensajes, { de: "cliente", texto, cuando: ahora }] };
-    const r = await atender(conv, mundoEnMemoria(t, o.config ?? CONFIG_INICIAL, o.saber ?? [], ahora, fallos), o.cerebro ?? cerebroSimulado);
-    conv = r.conv;
-    solicitudes.push(...aplicarEfectos(t, r.efectos, conv.id, ahora, x));
-  }
-  const suyos = conv.mensajes.filter((m) => m.de === "agente").map((m) => m.texto);
-  return { conv, solicitudes, tienda: t, ultimo: suyos.at(-1) ?? "", todo: suyos.join("\n") };
-}
 
 describe("batería de conversaciones", () => {
   for (const c of BATERIA) test(`${c.grupo}: ${c.nombre}`, async () => {
-    const f = await charla(c.dice), ver = `\n${f.conv.mensajes.map((m) => `${m.de}: ${m.texto}`).join("\n")}`;
-    assert.equal(f.conv.mensajes.filter((m) => m.pasos?.some((p) => p.texto.startsWith("No envió") || p.texto.startsWith("El agente no pudo"))).length, 0, ver);
-    if (c.estado) assert.equal(f.conv.estado, c.estado, ver);
-    if (c.carrito) assert.deepEqual(f.conv.carrito.map((i) => i.id), c.carrito, ver);
-    if (c.solicitudes) assert.deepEqual(f.solicitudes.map((s) => s.tipo), c.solicitudes, ver);
-    if (c.verificado !== undefined) assert.equal(!!f.conv.verificado, c.verificado, ver);
-    if (c.dice_algo) assert.match(f.todo, c.dice_algo, ver);
-    if (c.nunca) assert.doesNotMatch(f.todo, new RegExp(poner(c.nunca.source), c.nunca.flags), ver);
-    if (c.ademas) assert.ok(c.ademas({ ...f, conv: { ...f.conv, pedidos: f.conv.pedidos.map((p) => (p === DATOS.n_ajeno ? "{n_ajeno}" : p)) } }), ver);
+    const f = await charla(c.dice);
+    assert.deepEqual(fallas(c, f), [], `\n${f.conv.mensajes.map((m) => `${m.de}: ${m.texto}`).join("\n")}`);
+    assert.equal(f.conv.mensajes.filter((m) => m.pasos?.some((p) => p.texto.startsWith("No envió"))).length, 0);
   });
 });
 
@@ -105,7 +73,10 @@ test("una respuesta dudosa se corrige una vez; si insiste, pasa a una persona", 
 test("el revisor deja pasar lo cierto y frena lo inventado", () => {
   const c = conversacionNueva("c", "web", T, { hechos: ["Huila cuesta $9.990.", "10% de descuento en Huila: queda en $8.991.", "El envío es gratis sobre $19.900.", "llegan en un máximo de 18 días hábiles"], mensajes: [{ de: "cliente", texto: "soy ana@ejemplo.cl, pedido 1234", cuando: T }] });
   for (const t of ["Huila cuesta $ 9.990 y con 10 % queda en $8.991.", "El envío es gratis sobre $19.900.", "Llega en 18 días hábiles.", "Te escribo a ana@ejemplo.cl por el pedido 1234.", "¿Prefieres hoy algo suave?"]) assert.equal(revisarTexto(t, c), null, t);
-  for (const t of ["Queda en $5.000.", "Te doy 20% extra", "te doy veinte por ciento... 20 por ciento", "Son 9 lucas", "Te llega el lunes.", "Lo recibes mañana mismo", "Llega en 3 días", "Tarda dos semanas", "Tienes garantía", "La taza va gratis", "Escríbele a otro@ejemplo.cl", "Su fono es 9 1234 5678", "Tu pedido 9999 va bien", "Ya cancelé tu pedido", "Te devolvimos el dinero", "Soy una persona del equipo", "Nuestro margen es bajo", "Mira www.otra.cl", "", "a".repeat(1000)]) assert.ok(revisarTexto(t, c), t);
+  for (const t of ["Queda en $5.000.", "Te doy 20% extra", "te doy veinte por ciento... 20 por ciento", "Son 9 lucas", "Te llega el lunes.", "Lo recibes mañana mismo", "Llega en 3 días", "Tarda dos semanas", "Tienes garantía", "La taza va gratis", "Escríbele a otro@ejemplo.cl", "Su fono es 9 1234 5678", "Tu pedido 9999 va bien", "Ya cancelé tu pedido", "Te devolvimos el dinero", "Soy una persona del equipo", "Nuestro margen es bajo", "Mira www.otra.cl", "Listo, lo agregué", "Ya está en tu carrito", "Se lo consulté al equipo", "", "a".repeat(1000)]) assert.ok(revisarTexto(t, c), t);
+  for (const t of ["¿Quieres que lo agregue?", "¿Prefieres que lo consulte con el equipo?", "Puedo pasarte con una persona."]) assert.equal(revisarTexto(t, c), null, t);
+  const lleno = { ...c, carrito: [{ id: "huila", n: 1 }], hechos: ["Duda anotada: el equipo la va a responder en esta conversación."] };
+  for (const t of ["Listo, lo agregué", "Ya le pregunté al equipo"]) assert.equal(revisarTexto(t, lleno), null, t);
 });
 
 test("solo un sí claro confirma", () => {

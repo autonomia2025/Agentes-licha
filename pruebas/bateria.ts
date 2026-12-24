@@ -1,4 +1,4 @@
-// Conversaciones que el agente debe resolver bien. Hoy corren con el cerebro simulado; en la fase 6 se repiten con la IA real.
+// Conversaciones que el agente debe resolver bien. Las pruebas usan el cerebro simulado; "npm run bateria-ia" las repite con la IA real.
 // Por eso revisan lo que el agente hizo y lo que jamás debe decir, no las palabras exactas.
 import { CONFIG_INICIAL } from "../lib/datos.ts";
 import type { Conversacion, Solicitud, TipoSolicitud } from "../lib/agente.ts";

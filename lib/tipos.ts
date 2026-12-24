@@ -32,6 +32,8 @@ export interface Producto {
   color: string;
   excluidoDescuento?: boolean;
   dura?: number; // días que alcanza, si se acaba
+  shopify?: string; // número del producto en Shopify
+  variante?: string; // número de su única variante: con ella se arma el enlace para pagar
   antes?: { pregunta: string; opciones: { nombre: string; reconoce: string; detalle: string }[] }; // lo que hay que saber antes de venderlo
 }
 

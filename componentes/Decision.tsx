@@ -6,7 +6,7 @@ import { useEstado } from "./estado.tsx";
 
 /** Algo que el agente no puede decidir solo. */
 export function Decision({ s, nombre }: { s: Solicitud; nombre?: string }) {
-  const { resolver, elegirChat, servidor } = useEstado();
+  const { resolver, elegirChat, servidor, pedir } = useEstado();
   const [texto, setTexto] = useState("");
   const [ensenar, setEnsenar] = useState(true);
   const [ocupado, setOcupado] = useState(false);
@@ -17,6 +17,18 @@ export function Decision({ s, nombre }: { s: Solicitud; nombre?: string }) {
     await resolver(s, acepta, texto, duda && ensenar);
     setOcupado(false);
   };
+  if (s.gestion === "a_mano") return (
+    <div>
+      <h3>Falta hacerlo en Shopify</h3>
+      {nombre && <small>{nombre} · <button className="enlace" onClick={() => elegirChat(s.conversacionId)}>ver conversación</button></small>}
+      <p style={{ margin: "6px 0" }}>{s.detalle}</p>
+      <p className="nota">{s.nota}</p>
+      <div className="fila envuelve" style={{ marginTop: 12 }}>
+        {s.enlace && <a className="boton fuerte" href={s.enlace} target="_blank" rel="noreferrer">Abrir el pedido</a>}
+        <button className="boton" disabled={ocupado} onClick={async () => { setOcupado(true); await pedir((a) => a.hecha(s.id)); setOcupado(false); }}>Ya lo hice</button>
+      </div>
+    </div>
+  );
   return (
     <div>
       <h3>{NOMBRE_SOLICITUD[s.tipo]}{s.monto && s.tipo !== "descuento" ? `: ${pesos(s.monto)}` : ""}</h3>

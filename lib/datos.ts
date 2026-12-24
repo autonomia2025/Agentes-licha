@@ -50,13 +50,5 @@ export const hay = (p: Producto) => p.stock === null || p.stock > 0;
 /** Cómo lo pediría una persona: "la cafetera moka". */
 export const conArticulo = (p: Producto) => (p.articulo ? `${p.articulo} ${p.nombre}` : p.nombre);
 
-export const CONEXIONES = [
-  { nombre: "Shopify", detalle: "Catálogo, pedidos y clientes", estado: "Falta conectar" },
-  { nombre: "WhatsApp", detalle: "Atención y seguimiento", estado: "Falta conectar" },
-  { nombre: "Correo", detalle: "Atención y seguimiento", estado: "Falta conectar" },
-  { nombre: "Instagram", detalle: "Mensajes directos", estado: "Falta conectar" },
-  { nombre: "ChatGPT y Google", detalle: "Que otras IA encuentren y recomienden tus productos", estado: "Por confirmar en Chile" },
-];
-
 export const pesos = (n: number) => (n < 0 ? "-$" : "$") + Math.abs(Math.round(n)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 export const numero = (n: number, d = 1) => n.toFixed(d).replace(".", ",");

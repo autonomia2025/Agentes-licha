@@ -1,6 +1,6 @@
 // Motor de seguimientos: decide a quién escribir, cuándo, y sobre todo cuándo parar.
 import { enHorario, sumarHabiles } from "./calendario.ts";
-import type { Canal, Mensajeria } from "./conexiones.ts";
+import type { Canal, Mensajeria, Salida } from "./conexiones.ts";
 import { pesos, producto } from "./datos.ts";
 import { enGrupoControl } from "./impacto.ts";
 import { decidir, descuentoPosible } from "./politicas.ts";
@@ -79,7 +79,7 @@ function oferta(c: Caso, conf: Config): string {
   const p = producto(c.productoId);
   const d = c.buscaPrecio ? descuentoPosible(p, conf) : 0;
   return d
-    ? `${hola(c)}. Si te sirve, puedo dejarte ${p.nombre} con ${d}% de descuento: queda en ${pesos(p.precio * (1 - d / 100))}.`
+    ? `${hola(c)}. Si te sirve, puedo dejarte ${p.nombre} con ${d}% de descuento: queda en ${pesos(p.precio * (1 - d / 100))}. Respóndeme y te lo dejo listo.`
     : `${hola(c)}. ¿Te quedó alguna duda sobre ${p.nombre}? Pregúntame lo que quieras; si no, no te escribo más por esto.`;
 }
 
@@ -91,7 +91,7 @@ export type Estado =
   | { tipo: "pausado" | "detenido" | "terminado"; motivo: string };
 
 /** Qué toca hacer con un caso en este momento. No envía nada. */
-export function evaluar(c: Caso, ahora: number, conf: Config, x: { apagados?: FlujoId[]; todos?: Caso[]; adelantar?: boolean } = {}): Estado {
+export function evaluar(c: Caso, ahora: number, conf: Config, x: { apagados?: FlujoId[]; todos?: Caso[]; adelantar?: boolean; salida?: Salida } = {}): Estado {
   const f = flujo(c.flujo);
   const venta = f.tipo === "venta";
   if (x.apagados?.includes(f.id)) return { tipo: "detenido", motivo: "Este seguimiento está apagado." };
@@ -101,10 +101,12 @@ export function evaluar(c: Caso, ahora: number, conf: Config, x: { apagados?: Fl
   if (c.respondio && venta) return { tipo: "terminado", motivo: "Respondió: sigue en la conversación." };
   if (c.baja && venta) return { tipo: "detenido", motivo: "Pidió no recibir mensajes de venta." };
   if (c.sinContacto) return { tipo: "detenido", motivo: "No hay por dónde escribirle: falta su correo o su permiso para WhatsApp." };
+  const canal = c.canal ?? f.canal, abierto = x.salida ? x.salida[canal] : 0;
+  if (abierto === undefined) return { tipo: "detenido", motivo: `Solo mirando: falta encender ${canal === "whatsapp" ? "WhatsApp" : "el correo"}.` };
   const cuandoToca = (i: number) => { const e = f.pasos[i].espera; return "horas" in e ? c.inicio + e.horas * HORA : sumarHabiles(c.inicio, e.habiles); };
   let paso = Math.max(-1, ...c.enviados.map((e) => e.paso)) + 1;
   // Un aviso de servicio que ya perdió su momento se salta, para no mandar varios seguidos.
-  while (!venta && paso < f.pasos.length && ahora - cuandoToca(paso) > CADUCA) paso++;
+  while (!venta && paso < f.pasos.length && (ahora - cuandoToca(paso) > CADUCA || (!x.adelantar && cuandoToca(paso) < abierto))) paso++;
   if (paso >= f.pasos.length && !c.enviados.some((e) => e.paso === f.pasos.length - 1)) return { tipo: "terminado", motivo: "Ya pasó el momento de avisar." };
   if (paso >= f.pasos.length) return { tipo: "terminado", motivo: "Se envió todo. No se insiste." };
 
@@ -121,6 +123,7 @@ export function evaluar(c: Caso, ahora: number, conf: Config, x: { apagados?: Fl
 
   const toca = cuandoToca(paso);
   if (venta && !x.adelantar && ahora - toca > CADUCA) return { tipo: "detenido", motivo: "Pasó demasiado tiempo: ya no ayuda." };
+  if (venta && !x.adelantar && toca < abierto) return { tipo: "detenido", motivo: "Es de antes de encender los envíos." };
   const separado = venta && ventas.length ? Math.max(...ventas) + SEPARACION : 0;
   const cuando = enHorario(Math.max(x.adelantar ? ahora : toca, separado), venta);
   if (ahora < cuando) return { tipo: "espera", paso, cuando };
@@ -141,19 +144,19 @@ function enviar(c: Caso, paso: number, ahora: number, conf: Config, correo: Mens
 }
 
 /** Una vuelta del reloj. En producción la llama una tarea programada. */
-export function procesar(casos: Caso[], ahora: number, conf: Config, correo: Mensajeria, apagados: FlujoId[] = []): Caso[] {
+export function procesar(casos: Caso[], ahora: number, conf: Config, correo: Mensajeria, apagados: FlujoId[] = [], salida?: Salida): Caso[] {
   const r = [...casos];
   const orden = r.map((_, i) => i).sort((a, b) => flujo(r[a].flujo).prioridad - flujo(r[b].flujo).prioridad);
   for (const i of orden) {
-    const e = evaluar(r[i], ahora, conf, { apagados, todos: r });
+    const e = evaluar(r[i], ahora, conf, { apagados, todos: r, salida });
     if (e.tipo === "listo") r[i] = enviar(r[i], e.paso, ahora, conf, correo);
   }
   return r;
 }
 
 /** Envío pedido por una persona: se salta la espera, nunca las reglas. */
-export function enviarAhora(c: Caso, todos: Caso[], ahora: number, conf: Config, correo: Mensajeria, apagados: FlujoId[] = []): { caso: Caso; motivo?: string } {
-  const e = evaluar(c, ahora, conf, { apagados, todos, adelantar: true });
+export function enviarAhora(c: Caso, todos: Caso[], ahora: number, conf: Config, correo: Mensajeria, apagados: FlujoId[] = [], salida?: Salida): { caso: Caso; motivo?: string } {
+  const e = evaluar(c, ahora, conf, { apagados, todos, adelantar: true, salida });
   if (e.tipo === "listo" || e.tipo === "aprobar") return { caso: enviar(c, e.paso, ahora, conf, correo) };
   return { caso: c, motivo: "motivo" in e ? e.motivo : "Todavía no: es muy pronto o está fuera de horario." };
 }

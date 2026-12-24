@@ -14,7 +14,7 @@ export interface Persona {
   permisoCorreo: boolean; permisoWhatsapp: boolean; baja: boolean; reclamo: boolean; version: number;
   correoDesde: number; whatsappDesde: number; // cuándo se dio o quitó cada permiso
 }
-export interface Carrito { id: string; checkout?: string; personaId?: string; enCheckout: boolean; comprado: boolean; productos: Linea[]; total: number; creado: number; actualizado: number; buscaPrecio?: boolean }
+export interface Carrito { id: string; checkout?: string; personaId?: string; enCheckout: boolean; comprado: boolean; productos: Linea[]; total: number; creado: number; actualizado: number; buscaPrecio?: boolean; abandono?: string; enlace?: string }
 export type Pago = "pendiente" | "pagado" | "devuelto";
 export interface Pedido {
   id: string; numero: string; personaId?: string; carrito?: string; checkout?: string; pago: Pago; pagado?: number; cancelado?: number;
@@ -48,8 +48,11 @@ const telefonoDe = (x: unknown) => {
   const n = texto(x)?.replace(/\D/g, "");
   return n ? (n.length === 9 && n.startsWith("9") ? `+56${n}` : `+${n}`) : undefined;
 };
+/** Muchos productos no tienen SKU: se reconocen por su número en Shopify. */
+const suProducto = (l: Datos) => { const id = texto(l.product_id); return id && PRODUCTOS.find((p) => p.shopify === id)?.id; };
+const segura = (x: unknown) => (typeof x === "string" && x.length < 2000 && /^https:\/\//.test(x) ? x : undefined);
 const lineas = (x: unknown): Linea[] => (Array.isArray(x) ? x : []).slice(0, 100).map((l: Datos) => ({
-  sku: texto(l.sku) ?? "", nombre: texto(l.title) ?? "Producto", cantidad: Math.max(1, Math.round(Number(l.quantity) || 1)), precio: monto(l.price),
+  sku: suProducto(l) ?? texto(l.sku) ?? "", nombre: texto(l.title) ?? "Producto", cantidad: Math.max(1, Math.round(Number(l.quantity) || 1)), precio: monto(l.price),
 }));
 const sumar = (l: Linea[]) => l.reduce((s, x) => s + x.precio * x.cantidad, 0);
 const principal = (l: Linea[]) => {
@@ -63,7 +66,8 @@ export function referencias(e: Evento) {
   const cliente = familia.startsWith("customers") ? (d.customer ?? { ...d, id: d.customer_id ?? d.id }) : d.customer;
   return {
     cliente: texto(cliente?.id), correo: correoDe(d.email ?? d.email_address ?? cliente?.email), telefono: telefonoDe(d.phone ?? d.phone_number ?? cliente?.phone),
-    carrito: familia === "carts" ? texto(d.token ?? d.id) : familia === "checkouts" ? texto(d.cart_token) ?? (texto(d.token) && `checkout:${d.token}`) : texto(d.cart_token),
+    carrito: familia === "carts" ? texto(d.token ?? d.id) : familia === "checkouts" ? texto(d.cart_token) ?? (texto(d.token) ? `checkout:${d.token}` : texto(d.id) && `checkout-n:${d.id}`) : texto(d.cart_token),
+    abandono: familia === "checkouts" ? texto(d.id) : undefined,
     checkout: familia === "checkouts" ? texto(d.token) : texto(d.checkout_token),
     pedido: familia === "orders" ? texto(d.id) : texto(d.order_id),
     persona: familia === "chat" ? texto(d.persona) : undefined,
@@ -102,7 +106,7 @@ export function aplicar(t: Tienda, e: Evento, x: Extras): string[] {
     case "checkouts/create":
     case "checkouts/update": {
       if (!r.carrito) break;
-      let c = t.carritos.find((y) => y.id === r.carrito || (y.checkout && y.checkout === r.checkout));
+      let c = t.carritos.find((y) => y.id === r.carrito || (y.checkout && y.checkout === r.checkout) || (y.abandono && y.abandono === r.abandono));
       const productos = lineas(d.line_items);
       const nuevo = !c;
       if (!c) t.carritos.push(c = { id: r.carrito, enCheckout: true, comprado: false, productos, total: 0, creado: fecha(d.created_at) ?? v, actualizado: v });
@@ -110,6 +114,8 @@ export function aplicar(t: Tienda, e: Evento, x: Extras): string[] {
       c.creado = Math.min(c.creado, fecha(d.created_at) ?? v);
       c.enCheckout = true;
       c.checkout ??= r.checkout;
+      c.abandono ??= r.abandono;
+      c.enlace = segura(d.abandoned_checkout_url) ?? c.enlace;
       if (d.completed_at) c.comprado = true;
       c.personaId = persona(t, e, v, x, borradas) ?? c.personaId;
       break;

@@ -39,8 +39,8 @@ function Problema({ r }: { r: Recorrido }) {
 }
 
 function Detalle({ r }: { r: Recorrido }) {
-  const { casos, reloj, config, apagados, elegirCaso, envios } = useEstado();
-  const suyos = casos.filter((c) => c.personaId === r.personaId).map((c) => ({ c, e: evaluar(c, reloj, config, { apagados, todos: casos }) }))
+  const { casos, reloj, config, apagados, salida, elegirCaso, envios } = useEstado();
+  const suyos = casos.filter((c) => c.personaId === r.personaId).map((c) => ({ c, e: evaluar(c, reloj, config, { apagados, todos: casos, salida }) }))
     .filter((x) => x.e.tipo !== "terminado").sort((a, b) => a.c.inicio - b.c.inicio).slice(0, 3);
   const mios = new Set(casos.filter((c) => c.personaId === r.personaId).map((c) => c.id));
   const ultimo = envios.filter((e) => mios.has(e.clave.split(":")[0])).at(-1);
@@ -188,10 +188,10 @@ export function Atrasos() {
 }
 
 export function Carritos() {
-  const { vistaTienda: { recorridos, anonimos }, casos, reloj, config, apagados, ir, elegirCaso } = useEstado();
+  const { vistaTienda: { recorridos, anonimos }, casos, reloj, config, apagados, salida, ir, elegirCaso } = useEstado();
   const filas = recorridos.filter((r) => ETAPAS.find((e) => e.id === r.etapa)?.antes).map((r) => {
     const c = casos.find((x) => x.referencia === r.id && ["carrito", "checkout", "pago"].includes(x.flujo) && !x.cerrado);
-    return { r, c, e: c && evaluar(c, reloj, config, { apagados, todos: casos }) };
+    return { r, c, e: c && evaluar(c, reloj, config, { apagados, todos: casos, salida }) };
   });
   const total = filas.reduce((s, f) => s + f.r.total, 0), sin = anonimos.carrito + anonimos.checkout;
   return (

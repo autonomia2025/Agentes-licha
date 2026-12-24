@@ -1,6 +1,6 @@
 // Lo que el servidor le entrega al panel, y lo que el panel puede pedirle. Sin servidor, el panel es una demostración.
 import type { Conversacion, Solicitud } from "./agente.ts";
-import type { Envio } from "./conexiones.ts";
+import type { Conexiones, Envio, Puerta, Salida } from "./conexiones.ts";
 import type { Saber } from "./negocio.ts";
 import type { Caso, FlujoId } from "./seguimientos.ts";
 import type { Vista } from "./tienda.ts";
@@ -11,6 +11,7 @@ export interface DatosPanel {
   yo: Omit<Miembro, "activo">; equipo: Miembro[];
   config: Config; apagados: FlujoId[]; casos: Caso[]; tienda: Vista; envios: Envio[]; reloj: number;
   chats: Conversacion[]; solicitudes: Solicitud[]; saber: Saber[]; informado: Record<string, string>; resueltas: string[];
+  conexiones: Conexiones; salida?: Salida;
 }
 export interface Respuesta { datos?: DatosPanel; error?: string; hecho?: string; enlace?: string; chat?: string }
 export type Marcas = Partial<Record<"compro" | "respondio" | "pausado" | "reclamo" | "baja", boolean>>;
@@ -32,6 +33,11 @@ export interface AccionesPanel {
   olvidar(id: string): Promise<Respuesta>;
   informar(tema: string, respuesta: string): Promise<Respuesta>;
   resolverMejora(id: string, si: boolean): Promise<Respuesta>;
+  conexion(id: Puerta, si: boolean): Promise<Respuesta>;
+  comprobar(id: Puerta): Promise<Respuesta>;
+  hecha(id: string): Promise<Respuesta>;
+  traer(): Promise<Respuesta>;
+  comparar(): Promise<Respuesta>;
   salir(): Promise<Respuesta>;
 }
 

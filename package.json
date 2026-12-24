@@ -11,6 +11,11 @@
     "test": "node --test \"pruebas/*.test.ts\"",
     "preparar": "node scripts/preparar.ts",
     "ficha": "node scripts/ficha.ts",
+    "conexiones": "node scripts/conexiones.ts",
+    "importar": "node scripts/importar.ts",
+    "comparar": "node scripts/comparar.ts",
+    "plantillas": "node scripts/plantillas.ts",
+    "bateria-ia": "node scripts/bateria-ia.ts",
     "vista-previa": "node scripts/vista-previa.mjs"
   },
   "dependencies": {

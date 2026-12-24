@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Conversacion, Solicitud } from "../lib/agente.ts";
 import { CONFIG_INICIAL, FICHA, usarFicha } from "../lib/datos.ts";
 import type { Dato, Ficha, Mejora } from "../lib/ficha.ts";
-import { mensajeriaSimulada, type Envio } from "../lib/conexiones.ts";
+import { mensajeriaSimulada, SIN_CONEXIONES, type Conexiones, type Envio, type Salida } from "../lib/conexiones.ts";
 import * as demo_ from "../lib/demostracion.ts";
 import type { Saber } from "../lib/negocio.ts";
 import { enviarAhora, type Caso, type FlujoId } from "../lib/seguimientos.ts";
@@ -33,7 +33,7 @@ interface Estado {
   mejoras: (Mejora & { aplicada?: boolean })[]; aplicarMejora: (id: string, si: boolean) => void;
   vistaTienda: VistaTienda; tomarAlerta: (pedido: string, tipo: string) => void;
   casoElegido: string; elegirCaso: (id: string) => void;
-  casos: Caso[]; reloj: number; envios: Envio[]; apagados: FlujoId[];
+  casos: Caso[]; reloj: number; envios: Envio[]; apagados: FlujoId[]; salida?: Salida; conexiones: Conexiones;
   avanzar: (horas: number) => void; editarCaso: (id: string, c: Marcas) => void;
   enviarCaso: (id: string) => void; alternarFlujo: (id: FlujoId) => void; reiniciar: () => void;
   avisar: (texto: string, deshacer?: () => void) => void;
@@ -121,13 +121,13 @@ export function Proveedor({ servidor: inicial, ficha, children }: { servidor?: S
   }, [acciones, recibir, vista]);
 
   const seg = useMemo(() => {
-    if (datos) return { casos: datos.casos, reloj: datos.reloj, envios: datos.envios, vistaTienda: datos.tienda, chats: datos.chats, solicitudes: datos.solicitudes, saber: datos.saber };
+    if (datos) return { casos: datos.casos, reloj: datos.reloj, envios: datos.envios, vistaTienda: datos.tienda, chats: datos.chats, solicitudes: datos.solicitudes, saber: datos.saber, conexiones: datos.conexiones, salida: datos.salida };
     const d = demo!;
-    return { casos: d.tienda.casos, reloj: d.reloj, envios: d.envios, vistaTienda: verTienda(d.tienda, d.reloj, d.tomadas), chats: d.chats, solicitudes: d.solicitudes, saber: d.saber };
+    return { conexiones: SIN_CONEXIONES, casos: d.tienda.casos, reloj: d.reloj, envios: d.envios, vistaTienda: verTienda(d.tienda, d.reloj, d.tomadas), chats: d.chats, solicitudes: d.solicitudes, saber: d.saber };
   }, [datos, demo]);
   const actividad = useMemo(() => ultimoQueHizo(seg.chats, seg.envios), [seg]);
   const esperan = useMemo(() => ({
-    solicitudes: seg.solicitudes.filter((s) => s.estado === "espera"),
+    solicitudes: seg.solicitudes.filter((s) => s.estado === "espera" || s.gestion === "a_mano"),
     chats: seg.chats.filter((c) => c.estado === "persona" && c.mensajes.at(-1)?.de !== "persona"),
   }), [seg]);
   const cambiarDemo = useCallback((f: (d: Demo) => Demo) => setDemo((d) => d && f(d)), []);

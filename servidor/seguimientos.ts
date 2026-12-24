@@ -6,6 +6,7 @@ import type { Config } from "../lib/tipos.ts";
 import { contacto } from "../lib/tienda.ts";
 import { CANDADO } from "./candado.ts";
 import type { Base, Consulta } from "./base.ts";
+import { leerConexiones, leerSalida, reglasDe } from "./puertas.ts";
 
 const ANTIGUO = 2 * 3_600_000;
 // Ningún seguimiento dura más de 60 días desde que empieza.
@@ -14,6 +15,12 @@ const desde = (ahora: number) => new Date(ahora - 60 * 86_400_000);
 export async function leerAjustes(q: Consulta): Promise<{ config: Config; apagados: FlujoId[] }> {
   const [a] = await q("select config, apagados from ajustes");
   return { config: { ...CONFIG_INICIAL, ...a?.config }, apagados: a?.apagados ?? [] };
+}
+
+/** Los límites que de verdad se aplican. Con clientes reales son más estrictos que los del panel. */
+export async function leerReglas(q: Consulta): Promise<{ config: Config; apagados: FlujoId[] }> {
+  const a = await leerAjustes(q);
+  return { ...a, config: reglasDe(a.config, await leerConexiones(q)) };
 }
 
 export async function guardarConfig(b: Base, quien: string, cambio: Partial<Config>): Promise<void> {
@@ -68,9 +75,9 @@ async function anotar(q: Consulta, envios: Envio[], quien: string): Promise<void
 export async function darVuelta(b: Base, ahora: number, entregar: Entrega = simulada): Promise<number> {
   await b.tx(async (q) => {
     await q(CANDADO);
-    const { config, apagados } = await leerAjustes(q);
+    const { config, apagados } = await leerReglas(q);
     const m = mensajeriaSimulada();
-    procesar(await leerCasos(q, ahora), ahora, config, m, apagados);
+    procesar(await leerCasos(q, ahora), ahora, config, m, apagados, await leerSalida(q));
     await anotar(q, m.enviados, "Agente");
   });
   return despachar(b, ahora, entregar);
@@ -79,12 +86,12 @@ export async function darVuelta(b: Base, ahora: number, entregar: Entrega = simu
 export async function enviarCaso(b: Base, quien: string, id: string, ahora: number, entregar: Entrega = simulada): Promise<string | null> {
   const motivo = await b.tx(async (q) => {
     await q(CANDADO);
-    const { config, apagados } = await leerAjustes(q);
+    const { config, apagados } = await leerReglas(q);
     const casos = await leerCasos(q, ahora);
     const c = casos.find((x) => x.id === id);
     if (!c) return "Ese seguimiento ya no existe.";
     const m = mensajeriaSimulada();
-    const r = enviarAhora(c, casos, ahora, config, m, apagados);
+    const r = enviarAhora(c, casos, ahora, config, m, apagados, await leerSalida(q));
     await anotar(q, m.enviados, quien);
     return r.motivo ?? null;
   });
@@ -92,7 +99,7 @@ export async function enviarCaso(b: Base, quien: string, id: string, ahora: numb
   return motivo;
 }
 
-export type Entrega = (m: { clave: string; canal: string; texto: string; persona: string }) => Promise<void>;
+export type Entrega = (m: { clave: string; canal: string; texto: string; persona: string; flujo: FlujoId; paso: number; referencia: string }) => Promise<void>;
 export const simulada: Entrega = async () => {};
 
 /** Entrega lo pendiente. Si se cae a la mitad, el mensaje queda en 'enviando' y no se repite solo. */
@@ -101,17 +108,17 @@ export async function despachar(b: Base, ahora: number, entregar: Entrega): Prom
   await b.q("update mensajes set estado = 'vencido' where estado = 'pendiente' and cuando < $1", [new Date(ahora - ANTIGUO)]);
   for (;;) {
     const [m] = await b.q(`update mensajes set estado = 'enviando' where clave = (select clave from mensajes where estado = 'pendiente' order by cuando limit 1 for update skip locked)
-      returning clave, canal, texto, caso_id`);
+      returning clave, canal, texto, caso_id, paso`);
     if (!m) return n;
     // Algo pudo cambiar desde que se preparó el mensaje: se revisa justo antes de entregarlo.
-    const [p] = await b.q("select p.id, p.baja, p.reclamo, c.flujo, c.cerrado, c.compro, c.respondio, c.pausado from personas p join casos c on c.persona_id = p.id where c.id = $1", [m.caso_id]);
+    const [p] = await b.q("select p.id, p.baja, p.reclamo, c.flujo, c.referencia, c.cerrado, c.compro, c.respondio, c.pausado from personas p join casos c on c.persona_id = p.id where c.id = $1", [m.caso_id]);
     const venta = flujo(p.flujo).tipo === "venta";
     if (p.pausado || p.cerrado || (venta && (p.baja || p.reclamo || p.compro || p.respondio)) || !(await leerAjustes(b.q)).config.activo) {
       await b.q("update mensajes set estado = 'vencido' where clave = $1", [m.clave]);
       continue;
     }
     try {
-      await entregar({ clave: m.clave, canal: m.canal, texto: m.texto, persona: p.id });
+      await entregar({ clave: m.clave, canal: m.canal, texto: m.texto, persona: p.id, flujo: p.flujo, paso: m.paso, referencia: p.referencia });
       await b.q("update mensajes set estado = 'enviado' where clave = $1", [m.clave]);
       n++;
     } catch (e) {

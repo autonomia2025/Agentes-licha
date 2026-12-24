@@ -19,7 +19,11 @@ export async function basePostgres(url: string, esquema?: string): Promise<Base>
   pool.on("error", (e) => console.error("Conexión a la base perdida:", e.message));
   return {
     q: async (sql, v) => (await pool.query(sql, v)).rows,
-    varias: async (sql) => { await pool.query(sql); },
+    async varias(sql) {
+      const c = await pool.connect();
+      let roto: Error | undefined;
+      try { await c.query(sql); } catch (e) { await c.query("rollback").catch((x: Error) => { roto = x; }); throw e; } finally { c.release(roto); }
+    },
     cerrar: () => pool.end(),
     async tx(f) {
       const c = await pool.connect();
@@ -49,15 +53,20 @@ export async function baseLocal(carpeta?: string): Promise<Base> {
 }
 
 export async function migrar(b: Base): Promise<string[]> {
-  await b.varias("create table if not exists migraciones (nombre text primary key, cuando timestamptz not null default now()); alter table migraciones enable row level security;");
+  // El candado hace que dos servidores que parten a la vez esperen su turno.
+  const turno = "begin; select pg_advisory_xact_lock(7305);";
+  await b.varias(`${turno} create table if not exists migraciones (nombre text primary key, cuando timestamptz not null default now()); alter table migraciones enable row level security; commit;`);
   const carpeta = join(process.cwd(), "migraciones");
   const hechas: string[] = [];
   for (const nombre of (await readdir(carpeta)).filter((n) => n.endsWith(".sql")).sort()) {
     if ((await b.q("select 1 from migraciones where nombre = $1", [nombre])).length) continue;
     const sql = await readFile(join(carpeta, nombre), "utf8");
-    // Un solo bloque: o se aplica completa con su marca, o no se aplica nada.
-    await b.varias(`begin;\n${sql}\ninsert into migraciones (nombre) values ('${nombre.replaceAll("'", "''")}');\ncommit;`)
-      .catch(async (e) => { await b.varias("rollback").catch(() => {}); throw e; });
+    // Un solo bloque: o se aplica completa con su marca, o no se aplica nada. La marca va primero: si otro ya la puso, se detiene ahí.
+    await b.varias(`${turno}\ninsert into migraciones (nombre) values ('${nombre.replaceAll("'", "''")}');\n${sql}\ncommit;`)
+      .catch(async (e) => {
+        await b.varias("rollback").catch(() => {});
+        if (!(await b.q("select 1 from migraciones where nombre = $1", [nombre])).length) throw e;
+      });
     hechas.push(nombre);
   }
   return hechas;
@@ -76,7 +85,7 @@ export async function abrirBase(): Promise<Base> {
 
 const g = globalThis as { __base?: Promise<Base> };
 export async function base(): Promise<Base> {
-  const b = await (g.__base ??= abrirBase().catch((e) => { g.__base = undefined; throw e; }));
+  const b = await (g.__base ??= abrirBase().then(async (x) => { await migrar(x); return x; }).catch((e) => { g.__base = undefined; throw e; }));
   await ponerFicha(b);
   return b;
 }

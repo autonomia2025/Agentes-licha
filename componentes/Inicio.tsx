@@ -62,12 +62,12 @@ function Grafico({ x: datos }: { x: Experimento }) {
 }
 
 export function Pendientes() {
-  const { esperan, chats, elegirChat, reloj } = useEstado();
+  const { esperan, chats, elegirChat, reloj, conexiones } = useEstado();
   const cuantos = esperan.solicitudes.length + esperan.chats.length;
   return (
     <section className="vidrio panel">
       <h2>{cuantos ? "Te necesita para esto" : "No te necesita ahora"}</h2>
-      {!cuantos && <p className="nota" style={{ marginTop: 8 }}>Todo lo demás lo está resolviendo el agente.</p>}
+      {!cuantos && <p className="nota" style={{ marginTop: 8 }}>{conexiones.real && !conexiones.puertas.some((p) => p.encendida && p.id !== "shopify") ? "Cuando algo requiera tu decisión, aparece aquí." : "Todo lo demás lo está resolviendo el agente."}</p>}
       <ul className="lista" style={{ marginTop: 14 }}>
         {esperan.solicitudes.slice(0, 4).map((s) => <li key={s.id}><Decision s={s} nombre={chats.find((c) => c.id === s.conversacionId)?.nombre} /></li>)}
         {esperan.chats.slice(0, 4).map((c) => (
@@ -144,15 +144,17 @@ function Faltan() {
 }
 
 export function Inicio() {
-  const { actividad, reloj, esperan } = useEstado();
-  const x = FICHA.resultados, cuantos = esperan.solicitudes.length + esperan.chats.length;
+  const { actividad, reloj, esperan, conexiones } = useEstado();
+  // Con la tienda real jamás se muestran cifras de ejemplo.
+  const mirando = conexiones.real && !conexiones.puertas.some((p) => p.encendida && p.id !== "shopify");
+  const x = conexiones.real ? undefined : FICHA.resultados, cuantos = esperan.solicitudes.length + esperan.chats.length;
   return (
     <>
       <header className="cabeza">
         <div>
           {x ? <><h1>{medir(x).pedidosExtra} pedidos que sin el agente no existirían</h1>
             <p>Un panel normal te diría {fin(x.agente.dias)}. Pero parte de esa gente iba a comprar igual, así que la descontamos.</p></>
-            : <><h1>{cuantos ? `${cuantos} ${cuantos === 1 ? "cosa necesita" : "cosas necesitan"} tu decisión` : "Todo en orden por ahora"}</h1><p>Lo demás lo está resolviendo el agente.</p></>}
+            : <><h1>{cuantos ? `${cuantos} ${cuantos === 1 ? "cosa necesita" : "cosas necesitan"} tu decisión` : "Todo en orden por ahora"}</h1><p>{mirando ? "Por ahora el agente solo mira tu tienda: no escribe ni cambia nada." : "Lo demás lo está resolviendo el agente."}</p></>}
         </div>
       </header>
       <div className={`dos ${x ? "" : "decide-primero"}`}>

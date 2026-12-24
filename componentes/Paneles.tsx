@@ -1,9 +1,10 @@
 "use client";
 import { Check, X } from "lucide-react";
 import { useState } from "react";
-import { CONEXIONES, FICHA, HABILIDADES, PRODUCTOS } from "../lib/datos.ts";
+import { FICHA, HABILIDADES, PRODUCTOS } from "../lib/datos.ts";
 import { descuentoPosible, margenTras } from "../lib/politicas.ts";
 import type { Autonomia, Tono } from "../lib/tipos.ts";
+import { Conexiones } from "./Conexiones.tsx";
 import { Equipo } from "./Equipo.tsx";
 import { useEstado } from "./estado.tsx";
 import { Interruptor, Segmento } from "./piezas.tsx";
@@ -39,7 +40,8 @@ const AUTONOMIA: Record<Autonomia, string> = {
 };
 
 export function Agente() {
-  const { config: c, cambiar, ir, saber, olvidar } = useEstado();
+  const { config: c, cambiar, ir, saber, olvidar, conexiones } = useEstado();
+  const real = conexiones.real;
   const rebajables = PRODUCTOS.map((p) => ({ p, d: descuentoPosible(p, c) }));
   const slider = (id: "descuentoMax" | "margenMinimo" | "maxMensajesSemana", nombre: string, min: number, max: number, sufijo: string) => (
     <div>
@@ -63,7 +65,7 @@ export function Agente() {
           <section className="vidrio panel pila">
             <h2>Cuánto decide solo</h2>
             <Segmento nombre="Autonomía" valor={c.autonomia} alCambiar={(autonomia) => cambiar({ autonomia })} opciones={[["supervisado", "Supervisado"], ["controlado", "Con límites"], ["avanzado", "Avanzado"]]} />
-            <p className="nota">{AUTONOMIA[c.autonomia]}</p>
+            <p className="nota">{real && c.autonomia === "avanzado" ? "Con clientes reales, por ahora trabaja con límites: cancelar, cambiar direcciones o devolver dinero siempre lo apruebas tú." : AUTONOMIA[c.autonomia]}</p>
           </section>
           <section className="vidrio panel pila">
             <h2>Sus límites</h2>
@@ -98,12 +100,7 @@ export function Agente() {
               {saber.map((s) => <li key={s.id} className="fila"><div className="crece"><h3>{s.pregunta}</h3><small>{s.respuesta}</small></div><button className="boton redondo" aria-label={`Olvidar: ${s.pregunta}`} onClick={() => olvidar(s.id)}><X size={18} /></button></li>)}
             </ul>
           </section>
-          <section className="vidrio panel">
-            <h2>Conexiones</h2>
-            <ul className="lista" style={{ marginTop: 14 }}>
-              {CONEXIONES.map((x) => <li key={x.nombre} className="fila entre"><div className="crece"><h3>{x.nombre}</h3><small>{x.detalle}</small></div><small>{x.estado}</small></li>)}
-            </ul>
-          </section>
+          <Conexiones />
         </div>
       </div>
     </>

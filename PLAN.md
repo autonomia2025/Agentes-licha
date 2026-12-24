@@ -17,7 +17,8 @@ Agente de ventas y atención para una tienda Shopify que vende por dropshipping.
 | Entrada de avisos de Shopify, con firma | Hecha y probada con avisos simulados; falta la tienda real |
 | Agente que conversa, con aprobaciones y paso a una persona | Hecho y probado, con respuestas simuladas |
 | Ficha de la tienda: nombre, colores, productos y textos | Hecha y probada; la real es privada y no está en el repositorio |
-| WhatsApp, correo e IA real | No existe todavía |
+| Conexiones reales: Shopify, IA, correo, WhatsApp y chat en la tienda | Construidas y probadas con servicios de mentira. **Ninguna cuenta real conectada** |
+| Instalación desde el navegador, traer la tienda y comparar | Hecho y probado con una tienda de mentira |
 
 ## Principios
 
@@ -83,9 +84,7 @@ Cómo quedó:
 
 Falta para la fase 6:
 
-- Aprobar una cancelación o devolución todavía no la hace en Shopify ni avisa al proveedor: solo queda registrada y se le responde al cliente.
-- El chat para clientes vive en el panel de prueba. Falta ponerlo en la tienda y recibir WhatsApp y correo.
-- Una respuesta escrita en el panel se ve solo en esa conversación; todavía no sale por correo ni WhatsApp.
+- Todo lo que quedó anotado aquí ya se construyó en la fase 6. Avisar al proveedor sigue siendo manual.
 
 ## Fase 5. Panel final
 
@@ -112,7 +111,25 @@ Prueba con el dueño (sin ayudarle): responder una duda, aprobar una devolución
 - Conectar una por una: base de datos, hosting, Shopify, correo, IA y WhatsApp.
 - Comparar los datos con Shopify, sin enviar nada.
 
-**Termina cuando:** 20 pedidos y 10 checkouts al azar son idénticos en ambos lados, y la batería de conversaciones pasa con la IA real.
+**Termina cuando:** 20 pedidos y 10 checkouts al azar son idénticos en ambos lados, y la batería de conversaciones pasa con la IA real. **Construido; falta conectar las cuentas del dueño** (pasos en [ACCESOS.md](ACCESOS.md)).
+
+Cómo quedó:
+
+- Poner una clave no enciende nada. Con Shopify conectado el sistema solo mira. Cada salida (IA, chat, correo, WhatsApp y cambios en Shopify) la enciende el dueño en Agente, Conexiones, y solo si acaba de responder bien.
+- Encender un canal no dispara mensajes atrasados. Apagarlo lo corta en el momento.
+- "Traer la tienda" importa productos, pedidos y checkouts. "Comparar" toma 20 pedidos y 10 checkouts al azar y dice qué es distinto.
+- Precio, stock y costo vienen de Shopify. Si ahí falta el costo de un producto, no se rebaja.
+- Una cancelación aprobada se hace en Shopify una sola vez, después de volver a mirar el pedido. Si se corta la conexión no se repite: la revisa una persona.
+- Cambiar una dirección y devolver dinero se hacen a mano en Shopify, con un botón que avisa al cliente al terminar.
+- Un descuento es un código de un solo uso, por 48 horas y para un producto, que va dentro del enlace para pagar.
+- Sin IA encendida nadie finge: la conversación pasa a una persona.
+- Con clientes reales, el nivel "avanzado" trabaja como "controlado" hasta la fase 7.
+
+Falta comprobar con cuentas reales:
+
+- Los nombres exactos de los datos que manda Kapso (WhatsApp). Se escribieron según su documentación pública, sin una cuenta con qué probarlos.
+- Qué modelo de IA usar: se elige con la batería, según aciertos y costo.
+- Los textos de la aduana que manda el transportista.
 
 ## Fase 7. Encendido gradual
 

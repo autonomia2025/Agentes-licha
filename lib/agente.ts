@@ -9,7 +9,7 @@ import type { Config, Tono } from "./tipos.ts";
 
 export type CanalChat = "web" | "whatsapp" | "correo";
 export interface PasoAgente { texto: string; freno?: boolean }
-export interface Mensaje { de: "cliente" | "agente" | "persona"; texto: string; cuando: number; pasos?: PasoAgente[]; productos?: string[]; ideas?: string[] }
+export interface Mensaje { de: "cliente" | "agente" | "persona"; texto: string; cuando: number; pasos?: PasoAgente[]; productos?: string[]; ideas?: string[]; /** Solo WhatsApp y correo: si todavía no sale o no se pudo enviar. */ salida?: "pendiente" | "fallido"; nota?: string }
 export interface Item { id: string; opcion?: string; n: number }
 export interface Conversacion {
   id: string; canal: CanalChat; nombre: string;
@@ -32,6 +32,8 @@ export const conversacionNueva = (id: string, canal: CanalChat, ahora: number, x
 export type TipoSolicitud = "duda" | "descuento" | "carrito" | "devolucion" | "cancelacion" | "direccion";
 export interface Solicitud {
   id: string; conversacionId: string; tipo: TipoSolicitud; estado: "espera" | "aprobada" | "rechazada";
+  /** Lo aprobado que hay que hacer en Shopify. */
+  gestion?: "pendiente" | "haciendo" | "hecha" | "a_mano"; nota?: string; enlace?: string;
   detalle: string; motivo: string; pedido?: string; productoId?: string; opcion?: string; monto?: number; creada: number; quien?: string;
 }
 export type NuevaSolicitud = Omit<Solicitud, "id" | "conversacionId" | "creada">;
@@ -51,9 +53,11 @@ export interface Mundo {
   verificar(numero: string, correo: string): Promise<Ficha | "bloqueado" | null>;
   /** Solo pedidos de una persona ya verificada. */
   pedidos(personaId: string): Promise<Ficha[]>;
+  /** Enlace para pagar lo que hay en el carrito. Solo existe con la tienda real. */
+  enlacePago?(c: Conversacion): Promise<string | null>;
 }
 
-export interface Lectura { conv: Conversacion; entrada: string; tono: Tono; config: Config; saber: Saber[]; correccion?: string }
+export interface Lectura { conv: Conversacion; entrada: string; tono: Tono; config: Config; saber: Saber[]; correccion?: string; borrador?: string }
 export interface Dicho { texto: string; productos?: string[]; ideas?: string[] }
 export type Usar = (nombre: NombreHerramienta, datos?: Record<string, unknown>) => Promise<Resultado>;
 export type Cerebro = (x: Lectura, usar: Usar) => Promise<Dicho>;
@@ -104,16 +108,16 @@ export async function atender(previa: Conversacion, mundo: Mundo, cerebro: Cereb
       else if (obligatorio) return { ok: false, texto: `Falta el dato "${k}".` };
     }
     const r = await h.usar(mesa, limpio);
-    if (r.ok) conv.hechos.push(r.texto);
+    if (r.ok || r.falta === "aprobacion") conv.hechos.push(r.texto);
     return r;
   };
-  const leer = (correccion?: string): Lectura => ({ conv, entrada, tono: mundo.config.tono, config: mundo.config, saber: mundo.saber, correccion });
+  const leer = (correccion?: string, borrador?: string): Lectura => ({ conv, entrada, tono: mundo.config.tono, config: mundo.config, saber: mundo.saber, correccion, borrador });
   try {
     let d = await cerebro(leer(), usar);
     let reparo = revisarTexto(d.texto, conv);
     if (reparo) {
       // Una sola oportunidad de corregir el texto, ya sin herramientas.
-      d = { ...(await cerebro(leer(reparo), async () => ({ ok: false, texto: "Solo corrige el texto." }))), productos: d.productos };
+      d = { ...(await cerebro(leer(reparo, d.texto), async () => ({ ok: false, texto: "Solo corrige el texto." }))), productos: d.productos };
       reparo = revisarTexto(d.texto, conv);
     }
     if (reparo) return aPersona(`No envió una respuesta dudosa: ${reparo}`, FIJOS.falla);

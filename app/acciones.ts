@@ -13,6 +13,16 @@ import { informar as guardarInformado, resolverMejora as guardarMejora } from ".
 import { base } from "../servidor/base.ts";
 import { leerPanel } from "../servidor/panel.ts";
 import * as seg from "../servidor/seguimientos.ts";
+import { entregaPara } from "../servidor/canales.ts";
+import { comprobar as probar } from "../servidor/comprobar.ts";
+import { marcarHecha } from "../servidor/gestiones.ts";
+import { cerebroPara } from "../servidor/ia.ts";
+import { anotarPrueba, encender, leerConexiones } from "../servidor/puertas.ts";
+import { cerebroSimulado } from "../lib/cerebro-simulado.ts";
+import { esPuerta } from "../lib/conexiones.ts";
+import { ErrorServicio } from "../servidor/pedir.ts";
+import * as primera from "../servidor/instalar.ts";
+import { compararYAnotar, traerTienda } from "../servidor/shopify.ts";
 import { borrarToken, exigir, guardarToken, leerToken, origen, usuarioActual } from "../servidor/sesion.ts";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -28,7 +38,7 @@ async function responder(rol: acceso.Rol | undefined, hacer: (u: acceso.Usuario)
     return { ...r, datos: await leerPanel(await base(), u, Date.now()) };
   } catch (e) {
     console.error(e);
-    return { error: "No se pudo guardar. Inténtalo de nuevo." };
+    return { error: e instanceof ErrorServicio ? e.message : "No se pudo guardar. Inténtalo de nuevo." };
   }
 }
 
@@ -39,16 +49,20 @@ export async function revisar() {
     const b = await base();
     await alimentarSimulacion(b, Date.now());
     await procesarAvisos(b);
-    const n = await seg.darVuelta(b, Date.now());
-    return { hecho: n === 0 ? "No había nada que enviar" : n === 1 ? "Se envió 1 mensaje de prueba" : `Se enviaron ${n} mensajes de prueba` };
+    const n = await seg.darVuelta(b, Date.now(), await entregaPara(b)), de = (await leerConexiones(b.q)).real ? "" : " de prueba";
+    return { hecho: n === 0 ? "No había nada que enviar" : n === 1 ? `Se envió 1 mensaje${de}` : `Se enviaron ${n} mensajes${de}` };
   });
 }
 
 export async function enviar(id: string) {
   return responder(undefined, async (u) => {
     if (!UUID.test(texto(id))) return { error: "Ese seguimiento ya no existe." };
-    const motivo = await seg.enviarCaso(await base(), u.correo, id, Date.now());
-    return motivo ? { error: motivo } : { hecho: "Mensaje de prueba enviado" };
+    const b = await base(), real = (await leerConexiones(b.q)).real;
+    const motivo = await seg.enviarCaso(b, u.correo, id, Date.now(), await entregaPara(b));
+    if (motivo) return { error: motivo };
+    if (!real) return { hecho: "Mensaje de prueba enviado" };
+    const [m] = await b.q("select estado from mensajes where caso_id = $1 order by paso desc limit 1", [id]);
+    return m?.estado === "enviado" ? { hecho: "Mensaje enviado" } : { error: "No se pudo enviar. Revisa la conexión." };
   });
 }
 
@@ -71,7 +85,10 @@ export async function tomar(pedido: string, tipo: string) {
 export async function hablar(id: string | null, dicho: string) {
   return responder(undefined, async () => {
     if ((id !== null && !UUID.test(texto(id))) || !texto(dicho).trim()) return { error: "No se pudo enviar el mensaje." };
-    return { chat: (await chat.hablar(await base(), { id: id ?? undefined, canal: "web", texto: texto(dicho).slice(0, 400) }, Date.now())) ?? undefined };
+    const b = await base();
+    // Quien prueba es del equipo: sin IA conectada, practica con las respuestas simuladas.
+    const cerebro = cerebroPara(await leerConexiones(b.q)) ?? cerebroSimulado;
+    return { chat: (await chat.hablar(b, { id: id ?? undefined, canal: "web", texto: texto(dicho).slice(0, 400) }, Date.now(), cerebro)) ?? undefined };
   });
 }
 export async function responderChat(id: string, dicho: string) {
@@ -174,6 +191,35 @@ export async function cambiarAcceso(id: string, activo: boolean) {
   });
 }
 
+export async function conexion(id: string, si: boolean) {
+  return responder("dueno", async (u) => {
+    if (!esPuerta(id) || typeof si !== "boolean") return { error: "Esa conexión no existe." };
+    const error = await encender(await base(), u.correo, id, si, probar, Date.now());
+    return error ? { error } : { hecho: si ? "Encendida" : "Apagada. Ya no actúa." };
+  });
+}
+export async function comprobar(id: string) {
+  return responder("dueno", async () => {
+    if (!esPuerta(id)) return { error: "Esa conexión no existe." };
+    const r = await probar(id);
+    await anotarPrueba(await base(), id, r.ok, r.nota);
+    return r.ok ? { hecho: "Funciona" } : { error: r.nota };
+  });
+}
+export async function traer() { return responder("dueno", async () => ({ hecho: (await traerTienda(await base(), 60)).nota })); }
+export async function comparar() {
+  return responder("dueno", async () => { const r = await compararYAnotar(await base()); return r.ok ? { hecho: "Todo calza con Shopify" } : { error: r.nota }; });
+}
+export async function hecha(id: string) {
+  return responder(undefined, async (u) => {
+    if (!UUID.test(texto(id))) return { error: "Eso ya no existe." };
+    const b = await base(), [s] = await b.q("select tipo from solicitudes where id = $1", [id]);
+    if (u.rol !== "dueno" && ["devolucion", "cancelacion"].includes(s?.tipo)) return { error: "Solo el dueño puede cerrar esto." };
+    const error = await marcarHecha(b, u.correo, id, Date.now());
+    return error ? { error } : { hecho: "Listo. Ya se le avisó al cliente." };
+  });
+}
+
 export async function salir(): Promise<Respuesta> {
   await exigir().catch(() => {});
   const t = await leerToken();
@@ -187,6 +233,10 @@ export async function ingresar(_: string | null, f: FormData): Promise<string | 
   if ("error" in r) return r.error;
   await guardarToken(r.token);
   redirect("/");
+}
+
+export async function instalar(x: { clave: string; correo: string; nombre: string; ficha: string }) {
+  return primera.instalar(await base(), { clave: texto(x?.clave), correo: texto(x?.correo), nombre: texto(x?.nombre), ficha: texto(x?.ficha) });
 }
 
 export async function verInvitacion(token: string) { return acceso.verInvitacion(await base(), texto(token).slice(0, 100)); }
