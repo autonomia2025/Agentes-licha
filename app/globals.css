@@ -163,6 +163,21 @@ ol{margin:0;padding:0;list-style:none}
 .der{display:grid;justify-items:end;text-align:right}
 .flujo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,.8fr) 54px;gap:18px;align-items:center}
 
+/* Ingreso y accesos */
+.entrada{min-height:100dvh;display:grid;place-items:center;padding:20px}
+.entrada .vidrio{width:min(100%,420px);padding:clamp(24px,6vw,40px);display:grid;gap:10px}
+.entrada .orbe{width:52px;height:52px;margin-bottom:8px}
+.entrada h1{font-size:32px}
+.entrada p{color:var(--suave)}
+.entrada form,.invitar{display:grid;gap:14px;margin-top:10px}
+.entrada label:not(.fila),.invitar label,.panel label:has(>.dato){display:grid;gap:6px;font-weight:560}
+.dato{width:100%;min-width:0;height:48px;padding:0 16px;border:1px solid var(--linea);border-radius:16px;background:light-dark(rgb(255 255 255/.75),rgb(255 255 255/.08));font-size:16px;font-weight:400}
+.dato[readonly]{color:var(--suave)}
+.marcar{min-height:44px}.marcar input{width:20px;height:20px;accent-color:var(--boton)}
+.entrada .problema{color:var(--alerta);min-height:1.5em;font-weight:560}
+.invitar{padding-top:18px;border-top:1px solid var(--linea);margin:0}
+.invitar .boton{justify-self:start}
+
 /* Tienda */
 .tienda{max-width:1240px;margin:auto;padding:16px 20px 40px;display:grid;gap:22px}
 .barra-tienda{position:sticky;top:12px;z-index:6;padding:8px 10px 8px 20px;border-radius:32px}

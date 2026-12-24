@@ -12,7 +12,8 @@ Agente de ventas y atención para una tienda Shopify que vende por dropshipping.
 | Reglas: descuentos, permisos, mensajes, reembolsos | Hecho y probado |
 | Motor de seguimientos: 11 acciones, horario, topes y freno | Hecho y probado, con mensajes simulados |
 | Cálculo de ventas extra | Hecho y probado, sin datos reales |
-| Ingreso con clave, base de datos, IA y conexiones | No existe todavía |
+| Base de datos, ingreso con clave y permisos | Hecho y probado en local, con personas inventadas |
+| Shopify, WhatsApp, correo e IA | No existe todavía |
 
 ## Principios
 
@@ -42,7 +43,7 @@ Primero se construye todo con servicios simulados. Las cuentas y claves del due�
 - Ingreso con clave y permisos por persona.
 - Los seguimientos se guardan y siguen solos con una tarea programada.
 
-**Termina cuando:** todo funciona en una base local y nadie entra sin permiso.
+**Termina cuando:** todo funciona en una base local y nadie entra sin permiso. **Hecho.** La tarea programada ya existe, pero correrá sola recién cuando el panel esté publicado (fase 6).
 
 ## Fase 3. Shopify simulado
 
@@ -93,4 +94,5 @@ Primero se construye todo con servicios simulados. Las cuentas y claves del due�
 | Días de retracto | Fase 6 | Pasa a una persona |
 | Plan de Shopify | Fase 6 | Eventos simulados |
 | Proveedor y forma de seguimiento | Fase 6 | Eventos simulados |
+| Feriados móviles del año | Fase 6 | Solo están los de fecha fija y el Viernes Santo de 2027 |
 | Pedidos al mes | Fase 7 | Sin eso no se sabe cuánto tarda medir las ventas extra |

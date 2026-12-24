@@ -14,7 +14,7 @@ Todas las cuentas se crean **a nombre del dueño de la tienda, con su correo y s
 | Cuenta | Para qué | Qué se necesita |
 | --- | --- | --- |
 | Vercel | Publicar el panel | Plan Pro: el gratuito no admite [uso comercial](https://vercel.com/docs/plans/hobby) |
-| Supabase | Base de datos | Proyecto nuevo e invitación al equipo |
+| Supabase | Base de datos | Proyecto nuevo, invitación al equipo y la dirección de conexión (`DATABASE_URL`) |
 | OpenRouter | IA | Clave con límite de gasto |
 | Dominio | Dirección del panel | Un subdominio basta; no hace falta comprar otro |
 | Correo | Avisos de pedidos | Verificar el dominio |

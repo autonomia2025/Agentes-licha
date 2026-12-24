@@ -3,6 +3,7 @@ import { Check, Clock, Hand, PackageCheck, RefreshCw, TriangleAlert, Truck } fro
 import { CLIENTES, CONEXIONES, HABILIDADES, OPORTUNIDADES, PEDIDOS, pesos, producto, PRODUCTOS, type EstadoPedido } from "../lib/datos.ts";
 import { decidir, descuentoPosible, margenTras } from "../lib/politicas.ts";
 import type { Autonomia, Tono } from "../lib/tipos.ts";
+import { Equipo } from "./Equipo.tsx";
 import { useEstado } from "./estado.tsx";
 import { Cara, Dibujo, Interruptor, Segmento } from "./piezas.tsx";
 
@@ -170,6 +171,7 @@ export function Agente() {
           </section>
         </div>
         <div className="pila" style={{ gap: 20 }}>
+          <Equipo />
           <section className="vidrio panel">
             <h2>Qué sabe hacer</h2>
             <ul className="lista" style={{ marginTop: 14 }}>

@@ -42,6 +42,16 @@ test("responder un aviso de envío no cancela los avisos siguientes", () => {
   assert.equal(correr([caso({ flujo: "viaje", respondio: true })], 24 * 30, conf, 1).m.enviados.length, 3);
 });
 
+test("en feriado no vende, pero sí avisa sobre el propio pedido", () => {
+  const navidad = Date.UTC(2026, 11, 25, 15);
+  assert.equal(enChile(enHorario(navidad, true)).fecha, "2026-12-26");
+  assert.equal(enChile(enHorario(navidad, true)).hora, 9);
+  assert.equal(enHorario(navidad), navidad);
+  for (const [flujo, tipo] of [["carrito", "espera"], ["confirmacion", "listo"]] as const) {
+    assert.equal(evaluar(caso({ flujo, inicio: navidad - 24 * 3_600_000 }), navidad, conf).tipo, tipo);
+  }
+});
+
 test("nunca escribe de noche", () => {
   const casos = FLUJOS.map((f, i) => caso({ id: `n${i}`, persona: `P${i} X.`, flujo: f.id, inicio: T + 11 * H }));
   const { m } = correr(casos, 24 * 30, conf, 1);

@@ -1,5 +1,5 @@
 // Motor de seguimientos: decide a quién escribir, cuándo, y sobre todo cuándo parar.
-import { enChile, enHorario, sumarHabiles } from "./calendario.ts";
+import { enHorario, sumarHabiles } from "./calendario.ts";
 import type { Canal, Mensajeria } from "./conexiones.ts";
 import { pesos, producto } from "./datos.ts";
 import { enGrupoControl } from "./impacto.ts";
@@ -14,7 +14,7 @@ const CADUCA = 72 * HORA; // un mensaje de venta muy atrasado ya no se envía
 export type FlujoId = "pago" | "checkout" | "carrito" | "confirmacion" | "viaje" | "entrega" | "uso" | "resena" | "recompra" | "stock" | "dormido";
 
 export interface Caso {
-  id: string; persona: string; flujo: FlujoId; productoId: string; inicio: number;
+  id: string; persona: string; personaId?: string; flujo: FlujoId; productoId: string; inicio: number;
   enviados: { paso: number; cuando: number }[];
   permiso: boolean; buscaPrecio?: boolean;
   compro?: boolean; respondio?: boolean; reclamo?: boolean; baja?: boolean; pausado?: boolean;
@@ -26,6 +26,8 @@ export interface Flujo {
   habilidad: Habilidad; canal: Canal; prioridad: number; pasos: Paso[];
 }
 
+/** Dos personas pueden llamarse igual: manda el identificador. */
+const quien = (c: Caso) => c.personaId ?? c.persona;
 const nombre = (c: Caso) => c.persona.split(" ")[0];
 const prod = (c: Caso) => producto(c.productoId).nombre;
 
@@ -97,13 +99,12 @@ export function evaluar(c: Caso, ahora: number, conf: Config, x: { apagados?: Fl
   const paso = c.enviados.length;
   if (paso >= f.pasos.length) return { tipo: "terminado", motivo: "Se envió todo. No se insiste." };
 
-  const suyos = (x.todos ?? [c]).filter((o) => o.persona === c.persona);
+  const suyos = (x.todos ?? [c]).filter((o) => quien(o) === quien(c));
   const ventas = suyos.filter((o) => flujo(o.flujo).tipo === "venta").flatMap((o) => o.enviados.map((e) => e.cuando));
-  const hora = enChile(ahora).hora;
   const d = venta
     ? decidir("mensaje_comercial", {
         consentimiento: c.permiso, reclamoAbierto: suyos.some((o) => o.reclamo),
-        enGrupoControl: enGrupoControl(c.persona, conf.grupoControl),
+        enGrupoControl: enGrupoControl(quien(c), conf.grupoControl),
         mensajesEstaSemana: ventas.filter((t) => ahora - t < SEMANA).length,
       }, { ...conf, habilidades: { ...conf.habilidades, recuperar: conf.habilidades[f.habilidad] } })
     : decidir("mensaje_servicio", {}, conf);
@@ -113,9 +114,9 @@ export function evaluar(c: Caso, ahora: number, conf: Config, x: { apagados?: Fl
   const toca = "horas" in e ? c.inicio + e.horas * HORA : sumarHabiles(c.inicio, e.habiles);
   if (venta && !x.adelantar && ahora - toca > CADUCA) return { tipo: "detenido", motivo: "Pasó demasiado tiempo: ya no ayuda." };
   const separado = venta && ventas.length ? Math.max(...ventas) + SEPARACION : 0;
-  const cuando = enHorario(Math.max(x.adelantar ? ahora : toca, separado));
+  const cuando = enHorario(Math.max(x.adelantar ? ahora : toca, separado), venta);
   if (ahora < cuando) return { tipo: "espera", paso, cuando };
-  if (hora < 9 || hora >= 21) return { tipo: "espera", paso, cuando: enHorario(ahora) };
+  if (enHorario(ahora, venta) > ahora) return { tipo: "espera", paso, cuando: enHorario(ahora, venta) };
 
   // Una sola conversación de venta a la vez: gana la más urgente.
   if (venta && suyos.some((o) => o !== c && o.id !== c.id && flujo(o.flujo).tipo === "venta" && flujo(o.flujo).prioridad < f.prioridad

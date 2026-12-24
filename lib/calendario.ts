@@ -12,9 +12,14 @@ export function enChile(t: number) {
   return { fecha: `${p.year}-${p.month}-${p.day}`, hora: Number(p.hour), minuto: Number(p.minute), dia: p.weekday };
 }
 
+export function esFeriado(t: number): boolean {
+  const { fecha } = enChile(t);
+  return FIJOS.has(fecha.slice(5)) || FERIADOS_MOVILES.has(fecha);
+}
+
 export function esHabil(t: number): boolean {
-  const { fecha, dia } = enChile(t);
-  return dia !== "Sat" && dia !== "Sun" && !FIJOS.has(fecha.slice(5)) && !FERIADOS_MOVILES.has(fecha);
+  const { dia } = enChile(t);
+  return dia !== "Sat" && dia !== "Sun" && !esFeriado(t);
 }
 
 /** Avanza n días hábiles, conservando la hora de Chile aunque cambie el horario de verano. */
@@ -35,8 +40,12 @@ export function diasHabiles(desde: number, hasta: number): number {
 
 export const ABRE = 9;
 export const CIERRA = 21;
-/** Si cae de noche, lo mueve a las 9:00 siguientes. */
-export function enHorario(t: number): number {
+/** Si cae de noche, lo mueve a las 9:00 siguientes. Con sinFeriados, también salta los feriados. */
+export function enHorario(t: number, sinFeriados = false): number {
+  const r = deDia(t);
+  return sinFeriados && esFeriado(r) ? enHorario(r + (CIERRA - enChile(r).hora) * HORA, true) : r;
+}
+function deDia(t: number): number {
   let { hora, minuto } = enChile(t);
   if (hora >= ABRE && hora < CIERRA) return t;
   t -= t % 60_000;

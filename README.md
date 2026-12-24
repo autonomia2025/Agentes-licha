@@ -2,7 +2,7 @@
 
 Agente de ventas y atención para **una** tienda online: un panel privado para el dueño y un asistente dentro de la tienda. No es un SaaS y no hace llamadas.
 
-**Estado:** prototipo navegable. La tienda, los clientes y las cifras son ficticios. Todavía no hay conexión con Shopify, WhatsApp ni un modelo de lenguaje: el chat responde con reglas simples.
+**Estado:** en construcción. Los seguimientos, los límites y el ingreso al panel ya se guardan en una base de datos; el resto de las pantallas muestra datos ficticios. Todavía no hay conexión con Shopify, WhatsApp ni un modelo de lenguaje: el chat responde con reglas simples.
 
 El camino completo está en [PLAN.md](PLAN.md) y las cuentas necesarias en [ACCESOS.md](ACCESOS.md).
 
@@ -10,10 +10,13 @@ El camino completo está en [PLAN.md](PLAN.md) y las cuentas necesarias en [ACCE
 
 ```bash
 npm install
+npm run preparar -- correo@ejemplo.cl "Nombre" --prueba
 npm run dev
 ```
 
-`npm test` corre las pruebas y `npm run vista-previa` genera la demo en un solo archivo HTML.
+`preparar` crea las tablas y entrega un enlace para crear la clave; `--prueba` carga personas inventadas. Hazlo con el panel detenido. Sin `DATABASE_URL` se usa una base local en `.datos`. Con esa variable se usa Postgres, y en producción es obligatoria.
+
+`npm test` corre las pruebas (con `DATABASE_URL_PRUEBAS` también sobre un Postgres real) y `npm run vista-previa` genera la demo en un solo archivo HTML.
 
 ## Qué lo hace distinto
 
@@ -34,6 +37,9 @@ El modelo de lenguaje propondrá; las reglas deciden.
 | `lib/politicas.ts` | Decide si una acción se permite, se consulta o se rechaza |
 | `lib/seguimientos.ts` | Las 11 acciones: a quién escribir, cuándo y cuándo parar |
 | `lib/conexiones.ts` | Puertas a los servicios externos, hoy simuladas |
+| `servidor/` | Base de datos, ingreso con clave y seguimientos guardados |
+| `app/acciones.ts` | Lo que el panel puede pedir; revisa sesión, permiso y datos |
+| `migraciones/` | Tablas de la base |
 | `lib/impacto.ts` | Reparte los grupos y calcula la mejora real |
 | `lib/conversacion.ts` | Chat de demostración; aquí se conectará el modelo |
 | `lib/datos.ts` | Datos ficticios |

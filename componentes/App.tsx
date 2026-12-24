@@ -2,7 +2,7 @@
 import { Home, Lightbulb, MessageCircle, Package, Send, Sparkles, Store, Users } from "lucide-react";
 import { TIENDA } from "../lib/datos.ts";
 import { Conversaciones } from "./Conversaciones.tsx";
-import { Proveedor, useEstado, type Vista } from "./estado.tsx";
+import { Proveedor, useEstado, type Servidor, type Vista } from "./estado.tsx";
 import { Inicio } from "./Inicio.tsx";
 import { Acciones } from "./Acciones.tsx";
 import { Agente, Clientes, Mejoras, Pedidos } from "./Paneles.tsx";
@@ -16,7 +16,7 @@ const MENU: [Vista, string, typeof Home][] = [
 const PANTALLA = { inicio: Inicio, conversaciones: Conversaciones, acciones: Acciones, pedidos: Pedidos, clientes: Clientes, mejoras: Mejoras, agente: Agente };
 
 function Marco() {
-  const { vista, ir, pendientes, config, cambiar, avisar } = useEstado();
+  const { vista, ir, pendientes, config, cambiar, avisar, servidor } = useEstado();
   if (vista === "tienda") return <Tienda />;
   const Pantalla = PANTALLA[vista];
   return (
@@ -35,18 +35,18 @@ function Marco() {
           <button className="boton" onClick={() => ir("tienda")}><Store size={18} />Ver la tienda</button>
           <div className="fila entre" style={{ padding: "0 8px" }}>
             <label htmlFor="activo">Agente activo</label>
-            <Interruptor id="activo" nombre="Agente activo" activo={config.activo} alCambiar={(activo) => { cambiar({ activo }); avisar(activo ? "El agente volvió a trabajar" : "Agente en pausa. No enviará nada."); }} />
+            <Interruptor id="activo" nombre="Agente activo" activo={config.activo} alCambiar={(activo) => { cambiar({ activo }); if (!servidor || !activo || servidor.datos.yo.rol === "dueno") avisar(activo ? "El agente volvió a trabajar" : "Agente en pausa. No enviará nada."); }} />
           </div>
         </div>
       </aside>
       <main>
         <Pantalla />
-        <p className="nota" style={{ padding: "0 6px" }}>Demostración con una tienda y datos ficticios. <button style={{ textDecoration: "underline", minHeight: 44 }} onClick={() => ir("tienda")}>Ver la tienda como comprador</button></p>
+        <p className="nota" style={{ padding: "0 6px" }}>{servidor ? "En construcción: Acciones, los límites y los accesos se guardan de verdad. El resto muestra datos ficticios y ningún mensaje sale todavía." : "Demostración con una tienda y datos ficticios."} <button style={{ textDecoration: "underline", minHeight: 44 }} onClick={() => ir("tienda")}>Ver la tienda como comprador</button></p>
       </main>
     </div>
   );
 }
 
-export default function App() {
-  return <Proveedor><div className="fondo" aria-hidden><i /><i /><i /></div><Marco /></Proveedor>;
+export default function App({ servidor }: { servidor?: Servidor }) {
+  return <Proveedor servidor={servidor}><div className="fondo" aria-hidden><i /><i /><i /></div><Marco /></Proveedor>;
 }
