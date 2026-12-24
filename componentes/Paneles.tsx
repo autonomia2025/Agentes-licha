@@ -1,100 +1,11 @@
 "use client";
-import { Check, Clock, Hand, PackageCheck, RefreshCw, TriangleAlert, Truck } from "lucide-react";
-import { CLIENTES, CONEXIONES, HABILIDADES, OPORTUNIDADES, PEDIDOS, pesos, producto, PRODUCTOS, type EstadoPedido } from "../lib/datos.ts";
-import { decidir, descuentoPosible, margenTras } from "../lib/politicas.ts";
+import { Check } from "lucide-react";
+import { CONEXIONES, HABILIDADES, PRODUCTOS } from "../lib/datos.ts";
+import { descuentoPosible, margenTras } from "../lib/politicas.ts";
 import type { Autonomia, Tono } from "../lib/tipos.ts";
 import { Equipo } from "./Equipo.tsx";
 import { useEstado } from "./estado.tsx";
-import { Cara, Dibujo, Interruptor, Segmento } from "./piezas.tsx";
-
-export function Carritos() {
-  const { config, ir } = useEstado();
-  const filas = OPORTUNIDADES.map((o) => {
-    const p = producto(o.productoId);
-    return { ...o, p, d: decidir("mensaje_comercial", o.contexto, config), desc: o.usaDescuento ? descuentoPosible(p, config) : 0 };
-  });
-  const escribe = filas.filter((f) => f.d.resultado === "permitir").length;
-  return (
-    <>
-      <p style={{ padding: "0 6px" }}>{filas.length} carritos abiertos, {escribe === 1 ? "1 mensaje" : `${escribe} mensajes`}. El agente escribe solo cuando ayuda.</p>
-      <section className="vidrio panel">
-        <ul className="lista">
-          {filas.map((f) => (
-            <li key={f.id} className="oportunidad">
-              <span className="muestra"><Dibujo p={f.p} /></span>
-              <div>
-                <h3>{f.nombre} · {f.p.nombre}</h3>
-                <p>{f.motivo}</p>
-                <small>{f.pista}</small>
-              </div>
-              <div>
-                {f.d.resultado === "permitir" ? <span className="ficha bien"><Check size={16} />Escribe por {f.canal === "Correo" ? "correo" : f.canal}</span>
-                  : f.d.resultado === "aprobar" ? <span className="ficha acento"><Clock size={16} />Espera tu confirmación</span>
-                  : <span className="ficha alerta"><Hand size={16} />No escribe</span>}
-                <p>{f.d.resultado === "rechazar" ? f.d.motivo : f.usaDescuento && !f.desc ? "Destacar el sabor: no queda margen para rebajar" : f.plan}</p>
-                {f.usaDescuento && f.desc > 0 && f.d.resultado !== "rechazar" && <small>{f.desc}% de descuento, queda {Math.round(margenTras(f.p, f.desc))}% de margen</small>}
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <p className="nota" style={{ padding: "0 6px" }}>Estas decisiones cambian al instante según tus límites. <button style={{ textDecoration: "underline", minHeight: 44 }} onClick={() => ir("agente")}>Ajustar los límites</button></p>
-    </>
-  );
-}
-
-const PEDIDO: Record<EstadoPedido, [string, string, typeof Truck]> = {
-  preparando: ["Preparando", "quieta", Clock], camino: ["En camino", "quieta", Truck], atrasado: ["Atrasado", "alerta", TriangleAlert],
-  entregado: ["Entregado", "bien", PackageCheck], cambio: ["Cambio", "acento", RefreshCw],
-};
-export function Pedidos() {
-  return (
-    <>
-      <header className="cabeza"><div>
-        <h1>1 atraso, y la clienta ya lo sabe</h1>
-        <p>Cuando un despacho falla, el agente avisa primero y propone una solución.</p>
-      </div></header>
-      <section className="vidrio panel"><ul className="lista">
-        {PEDIDOS.map((p) => {
-          const [t, c, I] = PEDIDO[p.estado];
-          return (
-            <li key={p.id} className="pedido">
-              <div><h3>{p.nombre}</h3><small>Pedido {p.id}</small></div>
-              <span className={`ficha ${c}`}><I size={17} />{t}</span>
-              <div><p>{p.detalle}</p><small>{p.accion}</small></div>
-              <b>{pesos(p.total)}</b>
-            </li>
-          );
-        })}
-      </ul></section>
-    </>
-  );
-}
-
-export function Clientes() {
-  const { config } = useEstado();
-  return (
-    <>
-      <header className="cabeza"><div>
-        <h1>A Daniela se le acaba el café mañana</h1>
-        <p>Con el ritmo de compra de cada persona, el agente sabe cuándo escribir y cuándo esperar.</p>
-      </div></header>
-      <section className="vidrio panel"><ul className="lista">
-        {CLIENTES.map((c) => (
-          <li key={c.nombre} className="persona">
-            <Cara nombre={c.nombre} />
-            <div><h3>{c.nombre}</h3><small>{c.compras} compras · {pesos(c.gastado)}</small></div>
-            <div>
-              <div className="fila entre"><span>{c.producto}</span><small>{c.quedan === 1 ? "Queda 1 día" : `Quedan ${c.quedan} días`}</small></div>
-              <div className="barra" style={{ marginTop: 6 }}><i className={c.quedan <= 5 ? "pronto" : ""} style={{ width: `${Math.max(3, (c.quedan / c.cada) * 100)}%` }} /></div>
-            </div>
-            <small style={{ minWidth: 170 }}>{!config.habilidades.recompra ? "Recompra apagada" : c.animo.includes("cambio") ? "Espera a cerrar el cambio" : c.quedan <= 5 ? "Le escribe hoy" : c.animo}</small>
-          </li>
-        ))}
-      </ul></section>
-    </>
-  );
-}
+import { Interruptor, Segmento } from "./piezas.tsx";
 
 export function Mejoras() {
   const { mejoras, aplicarMejora, avisar } = useEstado();

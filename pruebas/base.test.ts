@@ -2,8 +2,9 @@
 import test, { after, before, describe } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { BASES } from "./ayuda.ts";
 import * as acceso from "../servidor/acceso.ts";
-import { baseLocal, basePostgres, migrar, type Base } from "../servidor/base.ts";
+import { migrar, type Base } from "../servidor/base.ts";
 import * as seg from "../servidor/seguimientos.ts";
 import type { FlujoId } from "../lib/seguimientos.ts";
 import { revisarConfig } from "../lib/validar.ts";
@@ -12,16 +13,7 @@ const H = 3_600_000;
 const T = Date.UTC(2027, 0, 12, 14); // 11:00 en Chile
 const CLAVE = "una frase larga 27";
 
-async function abrirReal(): Promise<Base> {
-  const url = process.env.DATABASE_URL_PRUEBAS!;
-  const esquema = `prueba_${randomUUID().slice(0, 8)}`;
-  const raiz = await basePostgres(url);
-  await raiz.varias(`create schema ${esquema}`);
-  const b = await basePostgres(url, esquema);
-  return { ...b, cerrar: async () => { await b.cerrar(); await raiz.varias(`drop schema ${esquema} cascade`); await raiz.cerrar(); } };
-}
-
-for (const [nombre, abrir] of [["local", () => baseLocal()], ...(process.env.DATABASE_URL_PRUEBAS ? [["postgres", abrirReal] as const] : [])] as [string, () => Promise<Base>][]) {
+for (const [nombre, abrir] of BASES) {
   describe(nombre, () => {
     let b: Base;
     before(async () => { b = await abrir(); await migrar(b); });
@@ -34,7 +26,7 @@ for (const [nombre, abrir] of [["local", () => baseLocal()], ...(process.env.DAT
     }
     async function limpiar() { await b.varias("delete from mensajes; delete from casos; delete from personas; delete from ajustes;"); await seg.guardarConfig(b, "x", { grupoControl: 0 }); }
     async function caso(x: { flujo?: FlujoId; nombre?: string; permiso?: boolean; persona?: string } = {}) {
-      const p = x.persona ?? (await b.q("insert into personas (nombre, permiso_correo, permiso_whatsapp) values ($1, $2, $2) returning id", [x.nombre ?? "Ana P.", x.permiso ?? true]))[0].id;
+      const p = x.persona ?? (await b.q("insert into personas (nombre, correo, telefono, permiso_correo, permiso_whatsapp) values ($1, 'a@ejemplo.cl', '+56900000000', $2, $2) returning id", [x.nombre ?? "Ana P.", x.permiso ?? true]))[0].id;
       const [c] = await b.q("insert into casos (persona_id, flujo, producto, inicio) values ($1, $2, 'huila', $3) returning id", [p, x.flujo ?? "carrito", new Date(T)]);
       return { id: c.id as string, persona: p as string };
     }

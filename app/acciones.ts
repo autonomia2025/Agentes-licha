@@ -6,12 +6,14 @@ import type { Respuesta } from "../lib/panel.ts";
 import { FLUJOS } from "../lib/seguimientos.ts";
 import { revisarConfig } from "../lib/validar.ts";
 import * as acceso from "../servidor/acceso.ts";
+import { alimentarSimulacion, procesarAvisos, tomarAlerta } from "../servidor/tienda.ts";
 import { base } from "../servidor/base.ts";
 import { leerPanel } from "../servidor/panel.ts";
 import * as seg from "../servidor/seguimientos.ts";
 import { borrarToken, exigir, guardarToken, leerToken, origen, usuarioActual } from "../servidor/sesion.ts";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const TIPOS_ALERTA: string[] = ["vencido", "entrega", "problema", "proveedor", "sin_numero", "quieto", "aduana", "reparto", "por_vencer"];
 const texto = (x: unknown) => (typeof x === "string" ? x : "");
 
 async function responder(rol: acceso.Rol | undefined, hacer: (u: acceso.Usuario) => Promise<Omit<Respuesta, "datos"> | void>): Promise<Respuesta> {
@@ -31,7 +33,10 @@ export async function refrescar() { return responder(undefined, async () => {});
 
 export async function revisar() {
   return responder(undefined, async () => {
-    const n = await seg.darVuelta(await base(), Date.now());
+    const b = await base();
+    await alimentarSimulacion(b, Date.now());
+    await procesarAvisos(b);
+    const n = await seg.darVuelta(b, Date.now());
     return { hecho: n === 0 ? "No había nada que enviar" : n === 1 ? "Se envió 1 mensaje de prueba" : `Se enviaron ${n} mensajes de prueba` };
   });
 }
@@ -49,6 +54,14 @@ export async function marcar(id: string, marca: seg.Marca, valor: boolean) {
     if (!UUID.test(texto(id)) || !seg.esMarca(marca) || typeof valor !== "boolean") return { error: "Ese seguimiento ya no existe." };
     const error = await seg.marcar(await base(), u.correo, id, marca, valor);
     return error ? { error } : {};
+  });
+}
+
+export async function tomar(pedido: string, tipo: string) {
+  return responder(undefined, async (u) => {
+    if (!TIPOS_ALERTA.includes(texto(tipo)) || texto(pedido).length > 100) return { error: "Ese pedido ya no existe." };
+    const error = await tomarAlerta(await base(), u.correo, texto(pedido), tipo);
+    return error ? { error } : { hecho: "Anotado: lo llevas tú" };
   });
 }
 

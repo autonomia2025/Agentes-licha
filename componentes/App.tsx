@@ -5,7 +5,8 @@ import { Conversaciones } from "./Conversaciones.tsx";
 import { Proveedor, useEstado, type Servidor, type Vista } from "./estado.tsx";
 import { Inicio } from "./Inicio.tsx";
 import { Acciones } from "./Acciones.tsx";
-import { Agente, Clientes, Mejoras, Pedidos } from "./Paneles.tsx";
+import { Agente, Mejoras } from "./Paneles.tsx";
+import { Clientes, Pedidos } from "./Recorridos.tsx";
 import { Interruptor } from "./piezas.tsx";
 import { Tienda } from "./Tienda.tsx";
 
@@ -16,7 +17,8 @@ const MENU: [Vista, string, typeof Home][] = [
 const PANTALLA = { inicio: Inicio, conversaciones: Conversaciones, acciones: Acciones, pedidos: Pedidos, clientes: Clientes, mejoras: Mejoras, agente: Agente };
 
 function Marco() {
-  const { vista, ir, pendientes, config, cambiar, avisar, servidor } = useEstado();
+  const { vista, ir, pendientes, config, cambiar, avisar, servidor, vistaTienda } = useEstado();
+  const cuentas: Partial<Record<Vista, number>> = { inicio: pendientes.length, pedidos: vistaTienda.recorridos.filter((r) => r.alerta && !r.alerta.vista).length };
   if (vista === "tienda") return <Tienda />;
   const Pantalla = PANTALLA[vista];
   return (
@@ -27,7 +29,7 @@ function Marco() {
           {MENU.map(([v, t, I]) => (
             <button key={v} aria-current={v === vista ? "page" : undefined} onClick={() => ir(v)}>
               <I size={20} /><span className="texto">{t}</span>
-              {v === "inicio" && !!pendientes.length && <span className="cuenta">{pendientes.length}</span>}
+              {!!cuentas[v] && <span className="cuenta">{cuentas[v]}</span>}
             </button>
           ))}
         </nav>
@@ -41,7 +43,7 @@ function Marco() {
       </aside>
       <main>
         <Pantalla />
-        <p className="nota" style={{ padding: "0 6px" }}>{servidor ? "En construcción: Acciones, los límites y los accesos se guardan de verdad. El resto muestra datos ficticios y ningún mensaje sale todavía." : "Demostración con una tienda y datos ficticios."} <button style={{ textDecoration: "underline", minHeight: 44 }} onClick={() => ir("tienda")}>Ver la tienda como comprador</button></p>
+        <p className="nota" style={{ padding: "0 6px" }}>{servidor ? "En construcción: tienda simulada con personas inventadas. Ningún mensaje sale todavía." : "Demostración con una tienda y datos ficticios."} <button style={{ textDecoration: "underline", minHeight: 44 }} onClick={() => ir("tienda")}>Ver la tienda como comprador</button></p>
       </main>
     </div>
   );

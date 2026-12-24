@@ -1,32 +1,28 @@
 "use client";
 import { useState } from "react";
-import { Check, Clock, Hand, Pause, Send } from "lucide-react";
-import { enChile } from "../lib/calendario.ts";
+import { Check, Clock } from "lucide-react";
 import { producto } from "../lib/datos.ts";
-import { evaluar, flujo, FLUJOS, type Caso, type Estado } from "../lib/seguimientos.ts";
+import { evaluar, flujo, FLUJOS, type Caso, type Estado, type FlujoId } from "../lib/seguimientos.ts";
 import { useEstado } from "./estado.tsx";
-import { Carritos } from "./Paneles.tsx";
+import { Carritos, cuando, SENAL } from "./Recorridos.tsx";
 import { Dibujo, Interruptor, Segmento } from "./piezas.tsx";
 
 const largo = new Intl.DateTimeFormat("es-CL", { timeZone: "America/Santiago", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const corto = new Intl.DateTimeFormat("es-CL", { timeZone: "America/Santiago", weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const cuando = (t: number, ahora: number) => (enChile(t).fecha === enChile(ahora).fecha ? `hoy ${corto.format(t).split(", ").pop()}` : corto.format(t));
 
-const SENAL: Record<Estado["tipo"], [string, string, typeof Check]> = {
-  espera: ["Programado", "quieta", Clock], listo: ["Listo para enviar", "bien", Send], aprobar: ["Espera tu aprobación", "acento", Clock],
-  pausado: ["Lo llevas tú", "quieta", Pause], detenido: ["No escribe", "alerta", Hand], terminado: ["Terminado", "bien", Check],
-};
-
+type Filtro = "pendientes" | "enviados" | "frenados";
 function EnMarcha() {
-  const { casos, reloj, envios, config, apagados, avanzar, editarCaso, enviarCaso, reiniciar, servidor, pedir } = useEstado();
-  const [id, setId] = useState("s2");
+  const { casos, reloj, envios, config, apagados, avanzar, editarCaso, enviarCaso, reiniciar, servidor, pedir, casoElegido: id, elegirCaso: setId } = useEstado();
   const estado = (c: Caso) => evaluar(c, reloj, config, { apagados, todos: casos });
   const [ocupado, setOcupado] = useState(false);
-  const c = casos.find((x) => x.id === id) ?? casos[0];
-  if (!c) return <section className="vidrio panel"><h2>Todavía no hay seguimientos</h2><p className="nota">Aparecerán aquí cuando alguien deje un carrito o haga un pedido.</p></section>;
-  const f = flujo(c.flujo), e = estado(c);
-  const suyos = envios.filter((x) => x.clave.startsWith(`${c.id}:`));
-  const detalle = (x: Estado) => ("motivo" in x ? x.motivo : x.tipo === "espera" ? `Próximo mensaje: ${cuando(x.cuando, reloj)}` : flujo(c.flujo).pasos[x.paso].objetivo);
+  const [filtro, setFiltro] = useState<Filtro>("pendientes");
+  const [todo, setTodo] = useState(false);
+  const peso = { listo: 0, aprobar: 0, espera: 1, pausado: 2, detenido: 3, terminado: 4 };
+  const orden = casos.map((x) => ({ x, s: estado(x), n: x.enviados.at(-1)?.cuando ?? 0 }))
+    .filter(({ x, s, n }) => x.id === id || (filtro === "enviados" ? n > 0 : filtro === "frenados" ? s.tipo === "detenido" || s.tipo === "pausado" : ["listo", "aprobar", "espera"].includes(s.tipo)))
+    .sort((a, b) => (filtro === "enviados" ? b.n - a.n : peso[a.s.tipo] - peso[b.s.tipo] || (a.s.tipo === "espera" && b.s.tipo === "espera" ? a.s.cuando - b.s.cuando : b.x.inicio - a.x.inicio))).map(({ x }) => x);
+  const c = casos.find((x) => x.id === id) ?? orden[0];
+  const detalle = (x: Estado) => ("motivo" in x ? x.motivo : x.tipo === "espera" ? `Próximo mensaje: ${cuando(x.cuando, reloj)}` : flujo(c!.flujo).pasos[x.paso].objetivo);
+  const f = c && flujo(c.flujo), e = c && estado(c), suyos = c ? envios.filter((x) => x.clave.startsWith(`${c.id}:`)) : [];
   return (
     <>
       <section className="vidrio panel fila entre envuelve">
@@ -39,12 +35,13 @@ function EnMarcha() {
       </section>
       <div className="dos">
         <section className="vidrio panel">
-          <h2>Personas en seguimiento</h2>
+          <div className="fila entre envuelve"><h2>Personas en seguimiento</h2>
+            <Segmento nombre="Filtrar" valor={filtro} alCambiar={(v) => { setFiltro(v); setTodo(false); setId(""); }} opciones={[["pendientes", "Por escribir"], ["enviados", "Escritos"], ["frenados", "Frenados"]]} /></div>
           <div className="casos">
-            {casos.map((x) => {
+            {orden.slice(0, todo ? undefined : 10).map((x) => {
               const s = estado(x), [t, color, I] = SENAL[s.tipo];
               return (
-                <button key={x.id} aria-pressed={x.id === c.id} onClick={() => setId(x.id)}>
+                <button key={x.id} aria-pressed={x.id === c?.id} onClick={() => setId(x.id)}>
                   <span className="muestra"><Dibujo p={producto(x.productoId)} /></span>
                   <span className="crece"><b>{x.persona}</b><small>{flujo(x.flujo).nombre}</small></span>
                   <span className="der"><span className={`ficha ${color}`}><I size={16} />{t}</span><small>{s.tipo === "espera" ? cuando(s.cuando, reloj) : `${x.enviados.length} de ${flujo(x.flujo).pasos.length} enviados`}</small></span>
@@ -52,11 +49,12 @@ function EnMarcha() {
               );
             })}
           </div>
+          {!todo && orden.length > 10 && <button className="boton" style={{ marginTop: 12 }} onClick={() => setTodo(true)}>Ver los {orden.length}</button>}
         </section>
-        <section className="vidrio panel pila">
-          <div><h2>{c.persona}</h2><small>{f.nombre} · {f.canal === "correo" ? "Correo" : "WhatsApp"}</small></div>
+        {!c || !f || !e ? <section className="vidrio panel"><p>No hay nadie en esta lista.</p></section> : <section className="vidrio panel pila">
+          <div><h2>{c.persona}</h2><small>{f.nombre} · {(c.canal ?? f.canal) === "correo" ? "Correo" : "WhatsApp"}</small></div>
           <p>{detalle(e)}</p>
-          <ol className="pasos">{f.pasos.map((p, i) => <li key={i}>{c.enviados.length > i ? <Check size={17} /> : <Clock size={17} style={{ color: "var(--suave)" }} />}<span><b>{p.cuando}</b><br />{p.objetivo}</span></li>)}</ol>
+          <ol className="pasos">{f.pasos.map((p, i) => <li key={i}>{c.enviados.some((x) => x.paso === i) ? <Check size={17} /> : <Clock size={17} style={{ color: "var(--suave)" }} />}<span><b>{p.cuando}</b><br />{p.objetivo}</span></li>)}</ol>
           {suyos.map((m) => <div key={m.clave}><div className="globito agente" style={{ maxWidth: "100%" }}>{m.texto}</div><small>{cuando(m.cuando, reloj)}{m.fallo && " · No salió"}</small></div>)}
           <div className="fila envuelve">
             {(e.tipo === "espera" || e.tipo === "listo" || e.tipo === "aprobar") && <button className="boton fuerte" onClick={() => enviarCaso(c.id)}>{e.tipo === "aprobar" ? "Aprobar y enviar" : "Enviar ahora"}</button>}
@@ -70,7 +68,7 @@ function EnMarcha() {
               ))}
             </div>
           </div>
-        </section>
+        </section>}
       </div>
     </>
   );

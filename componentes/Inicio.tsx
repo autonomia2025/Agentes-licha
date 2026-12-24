@@ -4,6 +4,7 @@ import { BellRing, Hand, ShieldCheck, ShoppingBag } from "lucide-react";
 import { EXPERIMENTO, numero, pesos } from "../lib/datos.ts";
 import { medirImpacto } from "../lib/impacto.ts";
 import { useEstado } from "./estado.tsx";
+import { Atrasos } from "./Recorridos.tsx";
 
 const A = EXPERIMENTO.agente, B = EXPERIMENTO.control;
 const fin = (d: number[]) => d[d.length - 1];
@@ -127,6 +128,7 @@ export function Inicio() {
           </section>
         </div>
         <div className="pila" style={{ gap: 20 }}>
+          <Atrasos />
           <Pendientes />
         </div>
       </div>

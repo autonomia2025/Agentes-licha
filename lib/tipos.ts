@@ -26,6 +26,7 @@ export interface Producto {
   dibujo: "bolsa" | "v60" | "moka" | "prensa" | "molino" | "taza";
   color: string;
   excluidoDescuento?: boolean;
+  dura?: number; // días que alcanza, si se acaba
 }
 
 export type Accion =

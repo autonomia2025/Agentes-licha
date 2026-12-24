@@ -1,5 +1,5 @@
 // Datos ficticios de una tienda inventada. Se reemplazan al conectar la tienda real.
-import type { Config, Contexto, Habilidad, Producto } from "./tipos.ts";
+import type { Config, Habilidad, Producto } from "./tipos.ts";
 
 export const TIENDA = "Tostaduría Alerce";
 
@@ -29,9 +29,9 @@ export const HABILIDADES: { id: Habilidad; nombre: string; detalle: string }[] =
 ];
 
 export const PRODUCTOS: Producto[] = [
-  { id: "huila", nombre: "Huila", detalle: "Floral y dulce · 250 g", precio: 9990, costo: 5200, stock: 42, dibujo: "bolsa", color: "#e8501f" },
-  { id: "alerce", nombre: "Mezcla Alerce", detalle: "Chocolate y nuez · 250 g", precio: 7990, costo: 4700, stock: 88, dibujo: "bolsa", color: "#1f6f8b" },
-  { id: "guji", nombre: "Etiopía Guji", detalle: "Frutal y cítrico · 250 g", precio: 13990, costo: 9400, stock: 9, dibujo: "bolsa", color: "#d99a1c" },
+  { id: "huila", nombre: "Huila", detalle: "Floral y dulce · 250 g", precio: 9990, costo: 5200, stock: 42, dibujo: "bolsa", color: "#e8501f", dura: 24 },
+  { id: "alerce", nombre: "Mezcla Alerce", detalle: "Chocolate y nuez · 250 g", precio: 7990, costo: 4700, stock: 88, dibujo: "bolsa", color: "#1f6f8b", dura: 24 },
+  { id: "guji", nombre: "Etiopía Guji", detalle: "Frutal y cítrico · 250 g", precio: 13990, costo: 9400, stock: 9, dibujo: "bolsa", color: "#d99a1c", dura: 24 },
   { id: "v60", nombre: "Cafetera V60", detalle: "Filtro, 1 a 4 tazas", precio: 16990, costo: 10200, stock: 15, dibujo: "v60", color: "#cfe3ea" },
   { id: "moka", nombre: "Cafetera moka", detalle: "Intenso, 3 tazas", precio: 24990, costo: 15900, stock: 11, dibujo: "moka", color: "#8fa6b2" },
   { id: "prensa", nombre: "Prensa francesa", detalle: "Con cuerpo, 600 ml", precio: 19990, costo: 12800, stock: 0, dibujo: "prensa", color: "#5a7683" },
@@ -39,7 +39,9 @@ export const PRODUCTOS: Producto[] = [
   { id: "taza", nombre: "Taza Alerce", detalle: "Cerámica, 280 ml", precio: 8990, costo: 3900, stock: 30, dibujo: "taza", color: "#f08a5d" },
 ];
 
-export const producto = (id: string) => PRODUCTOS.find((p) => p.id === id)!;
+/** Un producto que no está en el catálogo se muestra con su nombre y nunca recibe descuento. */
+export const producto = (id: string): Producto => PRODUCTOS.find((p) => p.id === id)
+  ?? { id, nombre: id, detalle: "", precio: 0, costo: 0, stock: 0, dibujo: "bolsa", color: "#8fa6b2", excluidoDescuento: true };
 
 /** Compras acumuladas por día desde el abandono, últimos 60 días. */
 export const EXPERIMENTO = {
@@ -120,37 +122,6 @@ export const CHATS: Chat[] = [
     pasos: ["Calculó que compra cada 24 días", "Escribió con permiso y en horario", "Preparó el carrito con su molienda"],
     ficha: { compras: 9, gastado: 142300, desde: "enero", notas: ["Prepara en moka", "Compra cada 24 días"] },
   },
-];
-
-export interface Oportunidad {
-  id: string; nombre: string; productoId: string; motivo: string; pista: string;
-  plan: string; canal: string; contexto: Contexto; usaDescuento?: boolean;
-}
-export const OPORTUNIDADES: Oportunidad[] = [
-  { id: "o1", nombre: "Ignacia V.", productoId: "v60", motivo: "Duda del producto", pista: "Volvió 3 veces a leer las medidas", plan: "Explicar qué filtros usa y cuántas tazas rinde", canal: "WhatsApp", contexto: { consentimiento: true, mensajesEstaSemana: 0, hora: 11 } },
-  { id: "o2", nombre: "Tomás L.", productoId: "huila", motivo: "Costo de envío", pista: "Se fue al ver el despacho", plan: "Mostrarle que con dos bolsas el envío es gratis", canal: "Correo", contexto: { consentimiento: true, mensajesEstaSemana: 1, hora: 11 } },
-  { id: "o3", nombre: "Pablo S.", productoId: "moka", motivo: "Precio", pista: "Comparó con otra moka más barata", plan: "Esperar a que se resuelva su reclamo", canal: "WhatsApp", contexto: { consentimiento: true, reclamoAbierto: true, hora: 11 } },
-  { id: "o4", nombre: "Francisca A.", productoId: "alerce", motivo: "Precio", pista: "Preguntó dos veces por promociones", plan: "Ofrecer un descuento pequeño, con vencimiento", canal: "WhatsApp", contexto: { consentimiento: true, mensajesEstaSemana: 1, hora: 11 }, usaDescuento: true },
-  { id: "o5", nombre: "Visitante", productoId: "taza", motivo: "Desconocido", pista: "No dejó datos de contacto", plan: "Ayudarle si vuelve a la tienda", canal: "Ninguno", contexto: { consentimiento: false, hora: 11 } },
-  { id: "o6", nombre: "Joaquín B.", productoId: "molino", motivo: "Duda del producto", pista: "Quedó en el grupo de comparación", plan: "No escribirle, para poder medir", canal: "WhatsApp", contexto: { consentimiento: true, enGrupoControl: true, hora: 11 } },
-];
-
-export type EstadoPedido = "preparando" | "camino" | "atrasado" | "entregado" | "cambio";
-export const PEDIDOS: { id: string; nombre: string; total: number; estado: EstadoPedido; detalle: string; accion: string }[] = [
-  { id: "1082", nombre: "Camila R.", total: 23980, estado: "atrasado", detalle: "Llega el martes, no el viernes", accion: "El agente avisó y reprogramó" },
-  { id: "1081", nombre: "Martín S.", total: 26980, estado: "preparando", detalle: "Sale hoy en la tarde", accion: "Le enviará una guía para su primera V60" },
-  { id: "1079", nombre: "Sofía N.", total: 13990, estado: "camino", detalle: "Llega hoy", accion: "Sin novedades" },
-  { id: "1074", nombre: "Andrés K.", total: 17980, estado: "cambio", detalle: "Molienda equivocada", accion: "Cambió la bolsa en vez de devolver el dinero" },
-  { id: "1070", nombre: "Daniela M.", total: 15980, estado: "entregado", detalle: "Entregado el martes", accion: "Le preguntará cómo le quedó el café" },
-  { id: "1066", nombre: "Lucas F.", total: 32970, estado: "entregado", detalle: "Entregado el lunes", accion: "Calificó con 5 y dejó una reseña" },
-];
-
-export const CLIENTES = [
-  { nombre: "Daniela M.", compras: 9, gastado: 142300, cada: 24, quedan: 1, producto: "Mezcla Alerce", animo: "Contenta" },
-  { nombre: "Rodrigo T.", compras: 6, gastado: 98400, cada: 30, quedan: 4, producto: "Huila", animo: "Con un cambio en curso" },
-  { nombre: "Camila R.", compras: 5, gastado: 86450, cada: 21, quedan: 9, producto: "Huila", animo: "Tranquila tras el atraso" },
-  { nombre: "Lucas F.", compras: 4, gastado: 71900, cada: 28, quedan: 18, producto: "Etiopía Guji", animo: "Contento" },
-  { nombre: "Sofía N.", compras: 3, gastado: 41970, cada: 35, quedan: 35, producto: "Etiopía Guji", animo: "Espera su pedido" },
 ];
 
 export interface Mejora {

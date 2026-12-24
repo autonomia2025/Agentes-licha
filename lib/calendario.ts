@@ -7,7 +7,15 @@ const partes = new Intl.DateTimeFormat("en-CA", { timeZone: ZONA, year: "numeric
 const FIJOS = new Set(["01-01", "05-01", "05-21", "07-16", "08-15", "09-18", "09-19", "11-01", "12-08", "12-25"]);
 export const FERIADOS_MOVILES = new Set(["2027-03-26"]);
 
+// Se consulta miles de veces con las mismas horas: se recuerdan las últimas.
+const memoria = new Map<number, ReturnType<typeof calcular>>();
 export function enChile(t: number) {
+  const k = Math.floor(t / 60_000);
+  let r = memoria.get(k);
+  if (!r) { if (memoria.size > 20_000) memoria.clear(); memoria.set(k, r = calcular(k * 60_000)); }
+  return r;
+}
+function calcular(t: number) {
   const p = Object.fromEntries(partes.formatToParts(t).map((x) => [x.type, x.value]));
   return { fecha: `${p.year}-${p.month}-${p.day}`, hora: Number(p.hour), minuto: Number(p.minute), dia: p.weekday };
 }

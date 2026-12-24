@@ -2,7 +2,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ACTIVIDAD, CHATS, CONFIG_INICIAL, MEJORAS, PENDIENTES, type Chat, type Mejora, type Pendiente } from "../lib/datos.ts";
 import { mensajeriaSimulada, type Envio } from "../lib/conexiones.ts";
-import { CASOS, enviarAhora, procesar, RELOJ_INICIAL, type Caso, type FlujoId } from "../lib/seguimientos.ts";
+import { avanzar, iniciar, type Demo } from "../lib/demostracion.ts";
+import { enviarAhora, type Caso, type FlujoId } from "../lib/seguimientos.ts";
+import { sincronizar, verTienda, type Vista as VistaTienda } from "../lib/tienda.ts";
 import type { AccionesPanel, DatosPanel, Marcas, Respuesta } from "../lib/panel.ts";
 import type { Config } from "../lib/tipos.ts";
 
@@ -21,6 +23,8 @@ interface Estado {
   actividad: Suceso[]; registrar: (texto: string, tipo: Suceso["tipo"]) => void;
   mejoras: (Mejora & { aplicada?: boolean })[]; aplicarMejora: (id: string, si: boolean) => void;
   preguntarDuda: (texto: string) => void;
+  vistaTienda: VistaTienda; tomarAlerta: (pedido: string, tipo: string) => void;
+  casoElegido: string; elegirCaso: (id: string) => void;
   casos: Caso[]; reloj: number; envios: Envio[]; apagados: FlujoId[];
   avanzar: (horas: number) => void; editarCaso: (id: string, c: Marcas) => void;
   enviarCaso: (id: string) => void; alternarFlujo: (id: FlujoId) => void; reiniciar: () => void;
@@ -38,7 +42,8 @@ export function Proveedor({ servidor: inicial, children }: { servidor?: Servidor
   const [chats, setChats] = useState(CHATS);
   const [actividad, setActividad] = useState(ACTIVIDAD);
   const [mejoras, setMejoras] = useState<Estado["mejoras"]>(MEJORAS);
-  const [seg, setSeg] = useState(inicial ? { casos: inicial.datos.casos, reloj: inicial.datos.reloj, envios: inicial.datos.envios } : { casos: CASOS, reloj: RELOJ_INICIAL, envios: [] as Envio[] });
+  const [demo, setDemo] = useState<Demo | null>(() => (inicial ? null : iniciar(CONFIG_INICIAL)));
+  const [casoElegido, setCasoElegido] = useState("");
   const [apagados, setApagados] = useState<FlujoId[]>(inicial?.datos.apagados ?? []);
   const [aviso, setAviso] = useState<{ texto: string; deshacer?: () => void; n: number } | null>(null);
 
@@ -67,7 +72,7 @@ export function Proveedor({ servidor: inicial, children }: { servidor?: Servidor
   const reloj = useRef<ReturnType<typeof setTimeout>>(undefined);
   const acciones = inicial?.acciones;
   const recibir = useCallback((d: DatosPanel) => {
-    setDatos(d); setApagados(d.apagados); setSeg({ casos: d.casos, reloj: d.reloj, envios: d.envios });
+    setDatos(d); setApagados(d.apagados);
     setConfig({ ...d.config, ...porGuardar.current });
   }, []);
   const pedir = useCallback(async (f: (a: AccionesPanel) => Promise<Respuesta>) => {
@@ -95,6 +100,12 @@ export function Proveedor({ servidor: inicial, children }: { servidor?: Servidor
     return () => clearInterval(t);
   }, [acciones, recibir]);
 
+  const seg = useMemo(() => {
+    if (datos) return { casos: datos.casos, reloj: datos.reloj, envios: datos.envios, vistaTienda: datos.tienda };
+    const d = demo!;
+    return { casos: d.tienda.casos, reloj: d.reloj, envios: d.envios, vistaTienda: verTienda(d.tienda, d.reloj, d.tomadas) };
+  }, [datos, demo]);
+
   const valor = useMemo<Estado>(() => ({
     vista, ir, config, pendientes, chats, actividad, mejoras, avisar, registrar,
     servidor: acciones && datos && { datos, acciones }, pedir,
@@ -109,27 +120,37 @@ export function Proveedor({ servidor: inicial, children }: { servidor?: Servidor
       id: `d${Date.now()}`, titulo: "No sé qué responder", quien: "1 comprador preguntó", detalle: texto,
       sugerencia: "Lo que respondas lo usaré desde ahora.", aceptar: "Sí", rechazar: "No", hecho: "Respuesta aprendida",
     }, ...l]),
-    ...seg, apagados,
+    ...seg, apagados, casoElegido,
+    elegirCaso: (id) => { setCasoElegido(id); if (id && vista !== "acciones") ir("acciones"); },
+    tomarAlerta: (pedido, tipo) => {
+      if (acciones) return void pedir((a) => a.tomar(pedido, tipo));
+      setDemo((d) => d && { ...d, tomadas: { ...d.tomadas, [`${pedido}:${tipo}`]: "ti" } });
+      avisar("Anotado: lo llevas tú");
+    },
     avanzar: (horas) => {
-      const m = mensajeriaSimulada(seg.envios);
-      let casos = seg.casos;
-      const fin = seg.reloj + horas * 3_600_000;
-      for (let t = seg.reloj; t <= fin; t += 900_000) casos = procesar(casos, t, config, m, apagados);
-      const nuevos = m.enviados.length - seg.envios.length;
-      setSeg({ casos, reloj: fin, envios: m.enviados });
+      const d = avanzar(demo!, demo!.reloj + horas * 3_600_000, config, apagados);
+      const nuevos = d.envios.length - demo!.envios.length;
+      setDemo(d);
       avisar(nuevos === 0 ? "No había nada que enviar" : nuevos === 1 ? "Se envió 1 mensaje de prueba" : `Se enviaron ${nuevos} mensajes de prueba`);
     },
-    editarCaso: (id, c) => acciones ? void pedir(async (a) => { let r: Respuesta = {}; for (const [k, v] of Object.entries(c)) r = await a.marcar(id, k as keyof Marcas, v); return r; }) : setSeg((s) => ({ ...s, casos: s.casos.map((x) => (x.id === id ? { ...x, ...c } : x)) })),
+    editarCaso: (id, c) => acciones ? void pedir(async (a) => { let r: Respuesta = {}; for (const [k, v] of Object.entries(c)) r = await a.marcar(id, k as keyof Marcas, v); return r; }) : setDemo((d) => {
+      const tienda = structuredClone(d!.tienda), { reclamo, baja, ...resto } = c;
+      const caso = tienda.casos.find((x) => x.id === id)!, p = tienda.personas.find((x) => x.id === caso.personaId);
+      Object.assign(caso, resto);
+      if (p) { p.reclamo = reclamo ?? p.reclamo; p.baja = baja ?? p.baja; } // vale para todo lo de esa persona
+      sincronizar(tienda, { nuevoId: () => crypto.randomUUID() });
+      return { ...d!, tienda };
+    }),
     enviarCaso: (id) => {
       if (acciones) return void pedir((a) => a.enviar(id));
       const m = mensajeriaSimulada(seg.envios);
       const r = enviarAhora(seg.casos.find((c) => c.id === id)!, seg.casos, seg.reloj, config, m, apagados);
-      setSeg({ ...seg, casos: seg.casos.map((c) => (c.id === id ? r.caso : c)), envios: m.enviados });
+      setDemo((d) => ({ ...d!, tienda: { ...d!.tienda, casos: d!.tienda.casos.map((c) => (c.id === id ? r.caso : c)) }, envios: m.enviados }));
       avisar(r.motivo ?? `Mensaje de prueba enviado a ${r.caso.persona}`);
     },
     alternarFlujo: (id) => acciones ? void pedir((a) => a.flujo(id)) : setApagados((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id])),
-    reiniciar: () => setSeg({ casos: CASOS, reloj: RELOJ_INICIAL, envios: [] }),
-  }), [vista, ir, config, pendientes, chats, actividad, mejoras, avisar, registrar, seg, apagados, acciones, datos, pedir, guardar]);
+    reiniciar: () => { setDemo(iniciar(config)); setCasoElegido(""); },
+  }), [vista, ir, config, pendientes, chats, actividad, mejoras, avisar, registrar, seg, apagados, acciones, datos, pedir, guardar, demo, casoElegido]);
 
   return (
     <Ctx.Provider value={valor}>

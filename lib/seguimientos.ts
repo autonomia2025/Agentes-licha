@@ -18,6 +18,8 @@ export interface Caso {
   enviados: { paso: number; cuando: number }[];
   permiso: boolean; buscaPrecio?: boolean;
   compro?: boolean; respondio?: boolean; reclamo?: boolean; baja?: boolean; pausado?: boolean;
+  referencia?: string; // carrito, pedido o despacho que lo originó
+  cerrado?: string; canal?: Canal; sinContacto?: boolean;
 }
 
 interface Paso { espera: { horas: number } | { habiles: number }; cuando: string; objetivo: string; texto: (c: Caso, conf: Config) => string }
@@ -28,47 +30,48 @@ export interface Flujo {
 
 /** Dos personas pueden llamarse igual: manda el identificador. */
 const quien = (c: Caso) => c.personaId ?? c.persona;
-const nombre = (c: Caso) => c.persona.split(" ")[0];
+const conNombre = (c: Caso) => (c.persona && c.persona !== "Sin nombre" ? `, ${c.persona.split(" ")[0]}` : "");
+const hola = (c: Caso) => `Hola${conNombre(c)}`;
 const prod = (c: Caso) => producto(c.productoId).nombre;
 
 export const FLUJOS: Flujo[] = [
-  { id: "pago", nombre: "Pago fallido", parte: "El banco rechaza el pago", termina: "Paga o responde", tipo: "venta", habilidad: "recuperar", canal: "whatsapp", prioridad: 1, pasos: [
-    { espera: { horas: 0.25 }, cuando: "15 minutos", objetivo: "Avisar y dar otra forma de pagar", texto: (c) => `Hola, ${nombre(c)}. El banco no aprobó el pago de ${prod(c)}. ¿Quieres intentarlo con otro medio?` },
-    { espera: { horas: 24 }, cuando: "24 horas", objetivo: "Recordar una sola vez", texto: (c) => `Hola, ${nombre(c)}. Tu pedido de ${prod(c)} sigue guardado por si quieres terminarlo.` },
+  { id: "pago", nombre: "Pago sin completar", parte: "Hace el pedido y falta el pago", termina: "Paga o responde", tipo: "venta", habilidad: "recuperar", canal: "whatsapp", prioridad: 1, pasos: [
+    { espera: { horas: 1 }, cuando: "1 hora", objetivo: "Avisar y dar otra forma de pagar", texto: (c) => `${hola(c)}. Tu pedido de ${prod(c)} quedó guardado, pero falta completar el pago. ¿Quieres usar otro medio?` },
+    { espera: { horas: 24 }, cuando: "24 horas", objetivo: "Recordar una sola vez", texto: (c) => `${hola(c)}. Tu pedido de ${prod(c)} sigue guardado por si quieres terminarlo.` },
   ] },
   { id: "checkout", nombre: "Checkout abandonado", parte: "Deja sus datos y no paga", termina: "Compra, responde o pide no recibir más", tipo: "venta", habilidad: "recuperar", canal: "whatsapp", prioridad: 2, pasos: [
-    { espera: { horas: 0.75 }, cuando: "45 minutos", objetivo: "Preguntar si necesita ayuda", texto: (c) => `Hola, ${nombre(c)}. Vi que casi terminas tu compra de ${prod(c)}. ¿Te quedó alguna duda con el envío o el pago?` },
+    { espera: { horas: 0.75 }, cuando: "45 minutos", objetivo: "Preguntar si necesita ayuda", texto: (c) => `${hola(c)}. Vi que casi terminas tu compra de ${prod(c)}. ¿Te quedó alguna duda con el envío o el pago?` },
     { espera: { horas: 24 }, cuando: "24 horas", objetivo: "Resolver la duda o mejorar el precio", texto: oferta },
   ] },
   { id: "carrito", nombre: "Carrito abandonado", parte: "Agrega y se va, con contacto conocido", termina: "Compra, responde o pide no recibir más", tipo: "venta", habilidad: "recuperar", canal: "correo", prioridad: 3, pasos: [
-    { espera: { horas: 1 }, cuando: "1 hora", objetivo: "Ayudar a decidir", texto: (c) => `Hola, ${nombre(c)}. Guardamos ${prod(c)} en tu carrito. Si quieres, te ayudo a ver si es para ti.` },
+    { espera: { horas: 1 }, cuando: "1 hora", objetivo: "Ayudar a decidir", texto: (c) => `${hola(c)}. Guardamos ${prod(c)} en tu carrito. Si quieres, te ayudo a ver si es para ti.` },
     { espera: { horas: 24 }, cuando: "24 horas", objetivo: "Resolver la duda o mejorar el precio", texto: oferta },
   ] },
   { id: "confirmacion", nombre: "Pedido confirmado", parte: "Paga", termina: "Se envía", tipo: "servicio", habilidad: "avisos", canal: "correo", prioridad: 0, pasos: [
-    { espera: { horas: 0 }, cuando: "Al instante", objetivo: "Confirmar dirección y plazo antes del despacho", texto: (c) => `¡Gracias, ${nombre(c)}! Recibimos tu pedido de ${prod(c)}. Revisa que la dirección esté bien: aún podemos corregirla.` },
+    { espera: { horas: 0 }, cuando: "Al instante", objetivo: "Confirmar dirección y plazo antes del despacho", texto: (c) => `¡Gracias${conNombre(c)}! Recibimos tu pedido de ${prod(c)}. Revisa que la dirección esté bien: aún podemos corregirla.` },
   ] },
   { id: "viaje", nombre: "Pedido en viaje", parte: "El proveedor despacha", termina: "Llega", tipo: "servicio", habilidad: "avisos", canal: "whatsapp", prioridad: 0, pasos: [
-    { espera: { horas: 0 }, cuando: "Al despachar", objetivo: "Entregar el seguimiento", texto: (c) => `Hola, ${nombre(c)}. ${prod(c)} ya va en camino. Te iré contando cómo avanza.` },
-    { espera: { habiles: 6 }, cuando: "Día hábil 6", objetivo: "Calmar cuando no hay movimientos", texto: (c) => `Hola, ${nombre(c)}. Tu pedido sigue en viaje. Es normal no ver cambios por unos días.` },
-    { espera: { habiles: 16 }, cuando: "Día hábil 16", objetivo: "Avisar antes de que venza el plazo", texto: (c) => `Hola, ${nombre(c)}. Tu pedido está tardando más de lo que esperábamos. Ya estamos revisándolo con el transportista y te cuento apenas sepa algo.` },
+    { espera: { horas: 0 }, cuando: "Al despachar", objetivo: "Entregar el seguimiento", texto: (c) => `${hola(c)}. ${prod(c)} ya va en camino. Te iré contando cómo avanza.` },
+    { espera: { habiles: 6 }, cuando: "Día hábil 6", objetivo: "Calmar cuando no hay movimientos", texto: (c) => `${hola(c)}. Tu pedido sigue en viaje. Es normal no ver cambios por unos días.` },
+    { espera: { habiles: 16 }, cuando: "Día hábil 16", objetivo: "Avisar antes de que venza el plazo", texto: (c) => `${hola(c)}. Tu pedido está tardando más de lo que esperábamos. Ya estamos revisándolo con el transportista y te cuento apenas sepa algo.` },
   ] },
   { id: "entrega", nombre: "Entrega fallida", parte: "No había nadie en casa", termina: "Se coordina la entrega", tipo: "servicio", habilidad: "avisos", canal: "whatsapp", prioridad: 0, pasos: [
-    { espera: { horas: 0 }, cuando: "Al instante", objetivo: "Coordinar el segundo intento", texto: (c) => `Hola, ${nombre(c)}. Pasaron con tu pedido y no encontraron a nadie. ¿Habrá alguien mañana?` },
+    { espera: { horas: 0 }, cuando: "Al instante", objetivo: "Coordinar el segundo intento", texto: (c) => `${hola(c)}. Pasaron con tu pedido y no encontraron a nadie. ¿Habrá alguien mañana?` },
   ] },
   { id: "uso", nombre: "Primeros días de uso", parte: "Recibe el pedido", termina: "Responde", tipo: "servicio", habilidad: "avisos", canal: "whatsapp", prioridad: 0, pasos: [
-    { espera: { horas: 48 }, cuando: "2 días", objetivo: "Saber si llegó bien y enseñar a usarlo", texto: (c) => `Hola, ${nombre(c)}. ¿Llegó todo bien con ${prod(c)}? Si quieres, te cuento cómo sacarle más provecho.` },
+    { espera: { horas: 48 }, cuando: "2 días", objetivo: "Saber si llegó bien y enseñar a usarlo", texto: (c) => `${hola(c)}. ¿Llegó todo bien con ${prod(c)}? Si quieres, te cuento cómo sacarle más provecho.` },
   ] },
   { id: "resena", nombre: "Pedir reseña", parte: "Pasan 14 días sin reclamos", termina: "Deja su reseña", tipo: "venta", habilidad: "recompra", canal: "correo", prioridad: 6, pasos: [
-    { espera: { horas: 14 * 24 }, cuando: "14 días", objetivo: "Pedir una opinión honesta", texto: (c) => `Hola, ${nombre(c)}. ¿Cómo te ha ido con ${prod(c)}? Tu opinión, buena o mala, ayuda a otras personas.` },
+    { espera: { horas: 14 * 24 }, cuando: "14 días", objetivo: "Pedir una opinión honesta", texto: (c) => `${hola(c)}. ¿Cómo te ha ido con ${prod(c)}? Tu opinión, buena o mala, ayuda a otras personas.` },
   ] },
   { id: "recompra", nombre: "Recompra a tiempo", parte: "Está por acabársele", termina: "Compra o responde", tipo: "venta", habilidad: "recompra", canal: "whatsapp", prioridad: 4, pasos: [
-    { espera: { horas: 0 }, cuando: "Al acercarse la fecha", objetivo: "Que no se quede sin producto", texto: (c) => `Hola, ${nombre(c)}. ${prod(c)} debería acabarse pronto. ¿Te dejo listo el próximo pedido?` },
+    { espera: { horas: 0 }, cuando: "Al acercarse la fecha", objetivo: "Que no se quede sin producto", texto: (c) => `${hola(c)}. ${prod(c)} debería acabarse pronto. ¿Te dejo listo el próximo pedido?` },
   ] },
   { id: "stock", nombre: "Volvió el stock", parte: "Llega lo que pidió que le avisaran", termina: "Se envía", tipo: "venta", habilidad: "recuperar", canal: "correo", prioridad: 5, pasos: [
-    { espera: { horas: 0 }, cuando: "Al instante", objetivo: "Avisar a quien lo pidió", texto: (c) => `Hola, ${nombre(c)}. Volvió ${prod(c)}, como nos pediste que te avisáramos.` },
+    { espera: { horas: 0 }, cuando: "Al instante", objetivo: "Avisar a quien lo pidió", texto: (c) => `${hola(c)}. Volvió ${prod(c)}, como nos pediste que te avisáramos.` },
   ] },
   { id: "dormido", nombre: "Clienta que no vuelve", parte: "Pasan 90 días sin comprar", termina: "Compra, responde o se deja en paz", tipo: "venta", habilidad: "recompra", canal: "correo", prioridad: 7, pasos: [
-    { espera: { horas: 0 }, cuando: "A los 90 días", objetivo: "Preguntar, no insistir", texto: (c) => `Hola, ${nombre(c)}. Hace tiempo que no te vemos. ¿Te gustó ${prod(c)} o hay algo que debamos mejorar?` },
+    { espera: { horas: 0 }, cuando: "A los 90 días", objetivo: "Preguntar, no insistir", texto: (c) => `${hola(c)}. Hace tiempo que no te vemos. ¿Te gustó ${prod(c)} o hay algo que debamos mejorar?` },
   ] },
 ];
 
@@ -76,8 +79,8 @@ function oferta(c: Caso, conf: Config): string {
   const p = producto(c.productoId);
   const d = c.buscaPrecio ? descuentoPosible(p, conf) : 0;
   return d
-    ? `Hola, ${nombre(c)}. Si te sirve, puedo dejarte ${p.nombre} con ${d}% de descuento: queda en ${pesos(p.precio * (1 - d / 100))}.`
-    : `Hola, ${nombre(c)}. ¿Te quedó alguna duda sobre ${p.nombre}? Pregúntame lo que quieras; si no, no te escribo más por esto.`;
+    ? `${hola(c)}. Si te sirve, puedo dejarte ${p.nombre} con ${d}% de descuento: queda en ${pesos(p.precio * (1 - d / 100))}.`
+    : `${hola(c)}. ¿Te quedó alguna duda sobre ${p.nombre}? Pregúntame lo que quieras; si no, no te escribo más por esto.`;
 }
 
 export const flujo = (id: FlujoId) => FLUJOS.find((f) => f.id === id)!;
@@ -92,11 +95,17 @@ export function evaluar(c: Caso, ahora: number, conf: Config, x: { apagados?: Fl
   const f = flujo(c.flujo);
   const venta = f.tipo === "venta";
   if (x.apagados?.includes(f.id)) return { tipo: "detenido", motivo: "Este seguimiento está apagado." };
+  if (c.cerrado) return { tipo: "terminado", motivo: c.cerrado };
   if (c.compro && venta) return { tipo: "terminado", motivo: "Compró: no se le escribe más por esto." };
   if (c.pausado) return { tipo: "pausado", motivo: "Lo llevas tú." };
   if (c.respondio && venta) return { tipo: "terminado", motivo: "Respondió: sigue en la conversación." };
   if (c.baja && venta) return { tipo: "detenido", motivo: "Pidió no recibir mensajes de venta." };
-  const paso = c.enviados.length;
+  if (c.sinContacto) return { tipo: "detenido", motivo: "No hay por dónde escribirle: falta su correo o su permiso para WhatsApp." };
+  const cuandoToca = (i: number) => { const e = f.pasos[i].espera; return "horas" in e ? c.inicio + e.horas * HORA : sumarHabiles(c.inicio, e.habiles); };
+  let paso = Math.max(-1, ...c.enviados.map((e) => e.paso)) + 1;
+  // Un aviso de servicio que ya perdió su momento se salta, para no mandar varios seguidos.
+  while (!venta && paso < f.pasos.length && ahora - cuandoToca(paso) > CADUCA) paso++;
+  if (paso >= f.pasos.length && !c.enviados.some((e) => e.paso === f.pasos.length - 1)) return { tipo: "terminado", motivo: "Ya pasó el momento de avisar." };
   if (paso >= f.pasos.length) return { tipo: "terminado", motivo: "Se envió todo. No se insiste." };
 
   const suyos = (x.todos ?? [c]).filter((o) => quien(o) === quien(c));
@@ -110,8 +119,7 @@ export function evaluar(c: Caso, ahora: number, conf: Config, x: { apagados?: Fl
     : decidir("mensaje_servicio", {}, conf);
   if (d.resultado === "rechazar") return { tipo: "detenido", motivo: d.motivo };
 
-  const e = f.pasos[paso].espera;
-  const toca = "horas" in e ? c.inicio + e.horas * HORA : sumarHabiles(c.inicio, e.habiles);
+  const toca = cuandoToca(paso);
   if (venta && !x.adelantar && ahora - toca > CADUCA) return { tipo: "detenido", motivo: "Pasó demasiado tiempo: ya no ayuda." };
   const separado = venta && ventas.length ? Math.max(...ventas) + SEPARACION : 0;
   const cuando = enHorario(Math.max(x.adelantar ? ahora : toca, separado), venta);
@@ -120,7 +128,7 @@ export function evaluar(c: Caso, ahora: number, conf: Config, x: { apagados?: Fl
 
   // Una sola conversación de venta a la vez: gana la más urgente.
   if (venta && suyos.some((o) => o !== c && o.id !== c.id && flujo(o.flujo).tipo === "venta" && flujo(o.flujo).prioridad < f.prioridad
-    && !o.compro && !o.respondio && !o.pausado && !x.apagados?.includes(o.flujo) && o.enviados.length < flujo(o.flujo).pasos.length)) {
+    && !o.compro && !o.cerrado && !o.respondio && !o.pausado && !x.apagados?.includes(o.flujo) && o.enviados.length < flujo(o.flujo).pasos.length)) {
     return { tipo: "detenido", motivo: "Ya tiene otro seguimiento más importante." };
   }
   return { tipo: d.resultado === "aprobar" ? "aprobar" : "listo", paso };
@@ -128,7 +136,7 @@ export function evaluar(c: Caso, ahora: number, conf: Config, x: { apagados?: Fl
 
 function enviar(c: Caso, paso: number, ahora: number, conf: Config, correo: Mensajeria): Caso {
   const f = flujo(c.flujo);
-  correo.enviar({ clave: `${c.id}:${f.id}:${paso}`, para: c.persona, canal: f.canal, texto: f.pasos[paso].texto(c, conf), cuando: ahora });
+  correo.enviar({ clave: `${c.id}:${f.id}:${paso}`, para: c.persona, canal: c.canal ?? f.canal, texto: f.pasos[paso].texto(c, conf), cuando: ahora });
   return { ...c, enviados: [...c.enviados, { paso, cuando: ahora }] };
 }
 
@@ -149,18 +157,3 @@ export function enviarAhora(c: Caso, todos: Caso[], ahora: number, conf: Config,
   if (e.tipo === "listo" || e.tipo === "aprobar") return { caso: enviar(c, e.paso, ahora, conf, correo) };
   return { caso: c, motivo: "motivo" in e ? e.motivo : "Todavía no: es muy pronto o está fuera de horario." };
 }
-
-/** Casos ficticios para la demostración. */
-export const RELOJ_INICIAL = Date.UTC(2027, 0, 12, 14); // martes, 11:00 en Chile
-const hace = (h: number) => RELOJ_INICIAL - h * HORA;
-export const CASOS: Caso[] = [
-  { id: "s1", persona: "Marcela T.", flujo: "pago", productoId: "v60", inicio: hace(0.1), enviados: [], permiso: true },
-  { id: "s2", persona: "Francisca A.", flujo: "checkout", productoId: "alerce", inicio: hace(0.5), enviados: [], permiso: true, buscaPrecio: true },
-  { id: "s3", persona: "Antonia G.", flujo: "carrito", productoId: "molino", inicio: hace(0.8), enviados: [], permiso: true },
-  { id: "s4", persona: "Pablo S.", flujo: "carrito", productoId: "moka", inicio: hace(2), enviados: [], permiso: true, reclamo: true },
-  { id: "s5", persona: "Rosa M.", flujo: "checkout", productoId: "huila", inicio: hace(3), enviados: [], permiso: false },
-  { id: "s6", persona: "Gloria P.", flujo: "confirmacion", productoId: "guji", inicio: hace(0), enviados: [], permiso: false },
-  { id: "s7", persona: "Isabel R.", flujo: "viaje", productoId: "moka", inicio: sumarHabiles(hace(24 * 25), 1), enviados: [{ paso: 0, cuando: hace(24 * 23) }, { paso: 1, cuando: hace(24 * 14) }], permiso: true },
-  { id: "s8", persona: "Silvia A.", flujo: "entrega", productoId: "molino", inicio: hace(0), enviados: [], permiso: true },
-  { id: "s9", persona: "Daniela M.", flujo: "recompra", productoId: "alerce", inicio: RELOJ_INICIAL + 5 * HORA, enviados: [], permiso: true },
-];

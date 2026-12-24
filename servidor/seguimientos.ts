@@ -1,12 +1,12 @@
 // Guarda y hace avanzar los seguimientos. Las decisiones siguen en lib/seguimientos.ts.
-import { randomUUID } from "node:crypto";
 import { mensajeriaSimulada, type Envio } from "../lib/conexiones.ts";
 import { CONFIG_INICIAL } from "../lib/datos.ts";
 import { enviarAhora, flujo, procesar, type Caso, type FlujoId } from "../lib/seguimientos.ts";
 import type { Config } from "../lib/tipos.ts";
+import { contacto } from "../lib/tienda.ts";
+import { CANDADO } from "./candado.ts";
 import type { Base, Consulta } from "./base.ts";
 
-const CANDADO = "select pg_advisory_xact_lock(7301)";
 const ANTIGUO = 2 * 3_600_000;
 // Ningún seguimiento dura más de 60 días desde que empieza.
 const desde = (ahora: number) => new Date(ahora - 60 * 86_400_000);
@@ -37,14 +37,15 @@ export async function alternarFlujo(b: Base, quien: string, id: FlujoId): Promis
 }
 
 export async function leerCasos(q: Consulta, ahora: number): Promise<Caso[]> {
-  const casos = await q(`select c.*, p.nombre, p.baja, p.reclamo, p.permiso_correo, p.permiso_whatsapp from casos c join personas p on p.id = c.persona_id where c.inicio > $1 order by c.inicio desc, c.id`, [desde(ahora)]);
+  const casos = await q(`select c.*, p.nombre, p.baja, p.reclamo, p.correo, p.telefono, p.permiso_correo, p.permiso_whatsapp
+    from casos c join personas p on p.id = c.persona_id where c.inicio > $1 order by c.inicio desc, c.id`, [desde(ahora)]);
   // 'vencido' y 'fallido' cuentan como paso usado: ante la duda, no se vuelve a escribir.
   const envios = await q("select m.caso_id, m.paso, m.cuando from mensajes m join casos c on c.id = m.caso_id where c.inicio > $1 order by m.paso", [desde(ahora)]);
   const de = Map.groupBy(envios, (e) => e.caso_id);
   return casos.map((c) => ({
-    id: c.id, persona: c.nombre, personaId: c.persona_id, flujo: c.flujo, productoId: c.producto, inicio: +c.inicio,
+    id: c.id, persona: c.nombre, personaId: c.persona_id, flujo: c.flujo, productoId: c.producto, inicio: +c.inicio, referencia: c.referencia, cerrado: c.cerrado ?? undefined,
     enviados: (de.get(c.id) ?? []).map((e) => ({ paso: e.paso, cuando: +e.cuando })),
-    permiso: flujo(c.flujo).canal === "correo" ? c.permiso_correo : c.permiso_whatsapp,
+    ...contacto({ id: c.persona_id, nombre: c.nombre, correo: c.correo, telefono: c.telefono, permisoCorreo: c.permiso_correo, permisoWhatsapp: c.permiso_whatsapp, baja: c.baja, reclamo: c.reclamo, version: 0 }, c.flujo),
     buscaPrecio: c.busca_precio, compro: c.compro, respondio: c.respondio, pausado: c.pausado, reclamo: c.reclamo, baja: c.baja,
   }));
 }
@@ -59,7 +60,7 @@ async function anotar(q: Consulta, envios: Envio[], quien: string): Promise<void
   for (const e of envios) {
     const [caso, , paso] = e.clave.split(":");
     await q("insert into mensajes (clave, caso_id, paso, canal, texto, cuando) values ($1, $2, $3, $4, $5, $6)", [e.clave, caso, Number(paso), e.canal, e.texto, new Date(e.cuando)]);
-    await q("insert into registro (quien, accion, detalle) values ($1, 'Preparó un mensaje', $2)", [quien, `${e.para}: ${e.texto}`]);
+    await q("insert into registro (quien, accion, detalle, persona_id) values ($1, 'Preparó un mensaje', $2, (select persona_id from casos where id = $3))", [quien, `${e.para}: ${e.texto}`, caso]);
   }
 }
 
@@ -103,9 +104,9 @@ export async function despachar(b: Base, ahora: number, entregar: Entrega): Prom
       returning clave, canal, texto, caso_id`);
     if (!m) return n;
     // Algo pudo cambiar desde que se preparó el mensaje: se revisa justo antes de entregarlo.
-    const [p] = await b.q("select p.id, p.baja, p.reclamo, c.flujo, c.compro, c.respondio, c.pausado from personas p join casos c on c.persona_id = p.id where c.id = $1", [m.caso_id]);
+    const [p] = await b.q("select p.id, p.baja, p.reclamo, c.flujo, c.cerrado, c.compro, c.respondio, c.pausado from personas p join casos c on c.persona_id = p.id where c.id = $1", [m.caso_id]);
     const venta = flujo(p.flujo).tipo === "venta";
-    if (p.pausado || (venta && (p.baja || p.reclamo || p.compro || p.respondio)) || !(await leerAjustes(b.q)).config.activo) {
+    if (p.pausado || p.cerrado || (venta && (p.baja || p.reclamo || p.compro || p.respondio)) || !(await leerAjustes(b.q)).config.activo) {
       await b.q("update mensajes set estado = 'vencido' where clave = $1", [m.clave]);
       continue;
     }
@@ -133,24 +134,7 @@ export async function marcar(b: Base, quien: string, id: string, marca: Marca, v
       ? await q(`update casos c set ${DE_CASO[marca as keyof typeof DE_CASO]} = $2 from personas p where c.id = $1 and p.id = c.persona_id returning p.nombre`, [id, valor])
       : await q(`update personas p set ${DE_PERSONA[marca as keyof typeof DE_PERSONA]} = $2 from casos c where c.id = $1 and p.id = c.persona_id returning p.nombre`, [id, valor]);
     if (!c) return "Ese seguimiento ya no existe.";
-    await q("insert into registro (quien, accion, detalle) values ($1, 'Marcó un seguimiento', $2)", [quien, `${c.nombre}: ${valor ? "" : "ya no "}${NOMBRES[marca]}`]);
+    await q("insert into registro (quien, accion, detalle, persona_id) values ($1, 'Marcó un seguimiento', $2, (select persona_id from casos where id = $3))", [quien, `${c.nombre}: ${valor ? "" : "ya no "}${NOMBRES[marca]}`, id]);
     return null;
-  });
-}
-
-/** Carga personas inventadas, con fechas cercanas a hoy, para probar sin la tienda real. */
-export async function cargarPrueba(b: Base, casos: Caso[], corrimiento: number): Promise<void> {
-  await b.tx(async (q) => {
-    for (const c of casos) {
-      const [p] = await q(`insert into personas (externo, nombre, permiso_correo, permiso_whatsapp, baja, reclamo) values ($1, $2, $3, $3, $4, $5)
-        on conflict (externo) do nothing returning id`, [`prueba:${c.persona}`, c.persona, c.permiso, !!c.baja, !!c.reclamo]);
-      if (!p) continue;
-      const id = randomUUID();
-      await q("insert into casos (id, persona_id, flujo, producto, inicio, busca_precio) values ($1, $2, $3, $4, $5, $6)", [id, p.id, c.flujo, c.productoId, new Date(c.inicio + corrimiento), !!c.buscaPrecio]);
-      for (const e of c.enviados) {
-        await q("insert into mensajes (clave, caso_id, paso, canal, texto, estado, cuando) values ($1, $2, $3, $4, 'Mensaje anterior de prueba', 'enviado', $5)",
-          [`${id}:${c.flujo}:${e.paso}`, id, e.paso, flujo(c.flujo).canal, new Date(e.cuando + corrimiento)]);
-      }
-    }
   });
 }

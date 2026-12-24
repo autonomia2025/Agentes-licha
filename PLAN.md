@@ -13,7 +13,9 @@ Agente de ventas y atención para una tienda Shopify que vende por dropshipping.
 | Motor de seguimientos: 11 acciones, horario, topes y freno | Hecho y probado, con mensajes simulados |
 | Cálculo de ventas extra | Hecho y probado, sin datos reales |
 | Base de datos, ingreso con clave y permisos | Hecho y probado en local, con personas inventadas |
-| Shopify, WhatsApp, correo e IA | No existe todavía |
+| Tienda simulada, etapas de cada cliente y atrasos | Hecho y probado con 100 recorridos inventados |
+| Entrada de avisos de Shopify, con firma | Hecha y probada con avisos simulados; falta la tienda real |
+| WhatsApp, correo e IA | No existe todavía |
 
 ## Principios
 
@@ -50,7 +52,15 @@ Primero se construye todo con servicios simulados. Las cuentas y claves del due�
 - Una tienda de mentira que envía los mismos eventos: carritos, checkouts, pagos, pedidos y despachos.
 - Clasificar a cada clienta en su etapa y alertar al dueño por atrasos.
 
-**Termina cuando:** 100 recorridos simulados, con eventos repetidos y desordenados, terminan en la etapa correcta.
+**Termina cuando:** 100 recorridos simulados, con eventos repetidos y desordenados, terminan en la etapa correcta. **Hecho.**
+
+Lo que aprendimos y hay que recordar:
+
+- Shopify no avisa de un pago rechazado si aún no existe el pedido. Esa persona se ve como "checkout sin pagar". "Pago sin completar" se usa para pedidos hechos y no pagados, como una transferencia.
+- Los carritos llegan sin nombre ni contacto. Solo se sabrá quién es si deja sus datos en el chat (fase 4) o en el checkout.
+- La aduana se deduce del texto que manda el transportista. Hay que comprobarlo con envíos reales en la fase 6.
+- Los nombres de los campos de Shopify se deben confirmar con avisos reales en la fase 6.
+- Al conectar la tienda real se parte con una base limpia, sin personas inventadas.
 
 ## Fase 4. Agente que conversa
 
@@ -90,7 +100,9 @@ Primero se construye todo con servicios simulados. Las cuentas y claves del due�
 | Decisión | Se necesita en | Mientras tanto |
 | --- | --- | --- |
 | Garantía que se cumple | Fase 6 | El agente no la confirma ni la niega: pasa a una persona |
-| Plazo de entrega que se comunica | Fase 5 | Se usa el de la política de envío |
+| Plazo de entrega que se comunica | Fase 5 | 18 días hábiles, provisorio |
+| Plazos para avisar un atraso | Fase 5 | 2 días hábiles para despachar, 7 sin movimientos, 5 en aduana y 3 en reparto |
+| Texto del permiso en el checkout | Fase 6 | Debe nombrar WhatsApp. Sin ese permiso se usa solo el correo |
 | Días de retracto | Fase 6 | Pasa a una persona |
 | Plan de Shopify | Fase 6 | Eventos simulados |
 | Proveedor y forma de seguimiento | Fase 6 | Eventos simulados |
