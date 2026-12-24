@@ -1,11 +1,19 @@
 "use client";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
+import { Globe, Mail, MessageCircle } from "lucide-react";
 import type { Producto } from "../lib/tipos.ts";
 
 const TONOS = ["#bfe3f5", "#ffd3bd", "#d3f2e6", "#ffe6b3", "#d5dff5"];
-export function Cara({ nombre }: { nombre: string }) {
+const CANAL = { web: Globe, whatsapp: MessageCircle, correo: Mail };
+export function Cara({ nombre, canal }: { nombre: string; canal?: keyof typeof CANAL }) {
+  const I = canal && CANAL[canal];
   const n = [...nombre].reduce((s, l) => s + l.charCodeAt(0), 0);
-  return <span className="cara" aria-hidden style={{ background: TONOS[n % TONOS.length] }}>{nombre.split(" ").map((p) => p[0]).join("").slice(0, 2)}</span>;
+  return <span className="cara" aria-hidden style={{ background: TONOS[n % TONOS.length] }}>{nombre.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase()}{I && <i><I size={11} strokeWidth={2.4} /></i>}</span>;
+}
+
+/** El encabezado de cada panel: título, una línea de apoyo y, a la derecha, lo que se puede hacer. */
+export function Titulo({ t, nota, children }: { t: ReactNode; nota?: ReactNode; children?: ReactNode }) {
+  return <div className="titulo"><div><h2>{t}</h2>{nota && <p className="nota">{nota}</p>}</div>{children}</div>;
 }
 
 export function Interruptor({ id, activo, alCambiar, nombre }: { id: string; activo: boolean; alCambiar: (v: boolean) => void; nombre: string }) {

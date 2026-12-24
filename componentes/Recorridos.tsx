@@ -1,12 +1,12 @@
 "use client";
 import { useState } from "react";
-import { Check, Clock, Hand, PackageCheck, Pause, Send, TriangleAlert, Truck, Undo2 } from "lucide-react";
+import { Check, Clock, Hand, PackageCheck, Pause, Search, Send, TriangleAlert, Truck, Undo2 } from "lucide-react";
 import { enChile } from "../lib/calendario.ts";
 import { pesos, producto } from "../lib/datos.ts";
 import { evaluar, flujo, pasosDe, type Estado } from "../lib/seguimientos.ts";
 import { ETAPAS, type Etapa, type Recorrido } from "../lib/tienda.ts";
 import { useEstado } from "./estado.tsx";
-import { Dibujo, Segmento } from "./piezas.tsx";
+import { Cara, Dibujo, Segmento, Titulo } from "./piezas.tsx";
 
 const corto = new Intl.DateTimeFormat("es-CL", { timeZone: "America/Santiago", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const hora = new Intl.DateTimeFormat("es-CL", { timeZone: "America/Santiago", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -30,12 +30,16 @@ function Problema({ r }: { r: Recorrido }) {
   const { tomarAlerta } = useEstado();
   if (!r.alerta) return null;
   return (
-    <div className="hace">
-      <span className="ficha alerta" style={{ whiteSpace: "normal" }}><TriangleAlert size={17} style={{ flex: "none" }} />{r.alerta.texto}</span>
-      <p style={{ margin: "6px 0 12px" }}>{r.alerta.consejo}</p>
+    <div className="caja">
+      <p className="alarma"><TriangleAlert size={17} />{r.alerta.texto}</p>
+      <p style={{ margin: "4px 0 14px" }}>{r.alerta.consejo}</p>
       {r.alerta.vista ? <small>Lo está viendo {r.alerta.vista}</small> : <button className="boton fuerte" onClick={() => tomarAlerta(r.id, r.alerta!.tipo)}>Me encargo yo</button>}
     </div>
   );
+}
+
+function Avance({ p }: { p: { van: number; de: number } }) {
+  return <div className="barra"><i className={p.van >= p.de - 3 ? "pronto" : ""} style={{ width: `${Math.min(100, Math.max(4, (p.van / p.de) * 100))}%` }} /></div>;
 }
 
 function Detalle({ r }: { r: Recorrido }) {
@@ -47,31 +51,28 @@ function Detalle({ r }: { r: Recorrido }) {
   const final = r.etapa === "entregado" || r.etapa === "cancelado";
   return (
     <>
-      <div><h2>{r.nombre}</h2><small>{r.numero ? `Pedido ${r.numero} · ` : ""}{cosa(r)} · {pesos(r.total)}</small></div>
+      <div className="fila"><Cara nombre={r.nombre} /><div className="crece"><h2>{r.nombre}</h2><small>{r.numero ? `Pedido ${r.numero} · ` : ""}{cosa(r)} · {pesos(r.total)}</small></div></div>
       <Problema r={r} />
       {r.plazo && (
-        <div>
-          <div className="fila entre"><span>Días hábiles desde el pago</span><b>{r.plazo.van} de {r.plazo.de}</b></div>
-          <div className="barra" style={{ marginTop: 8 }}><i className={r.plazo.van >= r.plazo.de - 3 ? "pronto" : ""} style={{ width: `${Math.min(100, Math.max(3, (r.plazo.van / r.plazo.de) * 100))}%` }} /></div>
-        </div>
+        <div className="dias"><div className="fila entre"><small>Días hábiles desde el pago</small><b>{r.plazo.van} de {r.plazo.de}</b></div><Avance p={r.plazo} /></div>
       )}
-      <ol className="ruta">{r.pasos.map((p, i) => <li key={i} className={i === r.pasos.length - 1 && !final ? "ahora" : ""}>{p.texto}<br /><small>{cuando(p.cuando, reloj)}</small></li>)}</ol>
+      <ol className="linea">{r.pasos.map((p, i) => { const ahora = i === r.pasos.length - 1 && !final; return <li key={i}><span className={`nudo ${ahora ? "ahora" : "si"}`}>{ahora ? <i className="punto" style={{ margin: 0, background: "currentColor" }} /> : <Check size={13} strokeWidth={2.6} />}</span>{p.texto}<small>{cuando(p.cuando, reloj)}</small></li>; })}</ol>
       {r.seguimiento && <small>Seguimiento: {r.url ? <a href={r.url} target="_blank" rel="noreferrer">{r.seguimiento}</a> : r.seguimiento}</small>}
       <div>
-        <h3>Qué hace el agente</h3>
+        <h3 className="sub">Qué hace el agente</h3>
         {!suyos.length && <p className="nota">Nada pendiente con esta persona.</p>}
-        <ul className="lista" style={{ marginTop: 10 }}>
+        <ul className="lista">
           {suyos.map(({ c, e }) => {
             const [t, color, I] = SENAL[e.tipo];
             return (
               <li key={c.id}><button className="fila entre todo" onClick={() => elegirCaso(c.id)}>
                 <span><b>{flujo(c.flujo).nombre}</b><br /><small>{"motivo" in e ? e.motivo : e.tipo === "espera" ? `Escribe ${cuando(e.cuando, reloj)}` : pasosDe(c.flujo, config)[e.paso].objetivo}</small></span>
-                <span className={`ficha ${color}`}><I size={16} />{t}</span>
+                <span className={`ficha ${color}`}><I size={14} />{t}</span>
               </button></li>
             );
           })}
         </ul>
-        {ultimo && <div style={{ marginTop: 12 }}><div className="globito agente" style={{ maxWidth: "100%" }}>{ultimo.texto}</div><small>Último mensaje, {cuando(ultimo.cuando, reloj)}</small></div>}
+        {ultimo && <div style={{ marginTop: 12 }}><div className="globito agente ancho">{ultimo.texto}</div><small style={{ display: "block", marginTop: 6 }}>Último mensaje, {cuando(ultimo.cuando, reloj)}</small></div>}
       </div>
     </>
   );
@@ -89,7 +90,7 @@ export function Clientes() {
   const r = lista.find((x) => x.id === id) ?? lista[0];
   const anon = etapa === "carrito" || etapa === "checkout" ? anonimos[etapa] : 0;
   const tablero = (antes: boolean) => (
-    <div className={`etapas ${antes ? "tres" : ""}`}>
+    <div className={`etapas ${antes ? "tres" : ""}`} style={{ ["--n" as string]: antes ? 3 : 5 }}>
       {ETAPAS.filter((e) => e.antes === antes).map((e) => {
         const g = recorridos.filter((x) => x.etapa === e.id), mal = g.filter((x) => x.alerta).length;
         const sin = e.id === "carrito" || e.id === "checkout" ? anonimos[e.id] : 0;
@@ -106,25 +107,23 @@ export function Clientes() {
     <>
       <header className="cabeza">
         <div><h1>En qué va cada cliente</h1><p>Toca una etapa para ver quién está ahí y qué está haciendo el agente.</p></div>
-        <label className="buscador"><span className="solo-lector">Buscar</span><input className="dato" value={buscar} placeholder="Nombre o pedido" onChange={(e) => setBuscar(e.target.value)} autoComplete="off" /></label>
+        <label className="buscador"><span className="solo-lector">Buscar</span><Search size={18} /><input className="dato" value={buscar} placeholder="Buscar nombre o pedido" onChange={(e) => setBuscar(e.target.value)} autoComplete="off" /></label>
       </header>
-      <section className="vidrio panel"><h2>Antes de pagar</h2>{tablero(true)}</section>
-      <section className="vidrio panel"><h2>Después de pagar</h2>{tablero(false)}</section>
+      <section className="vidrio embudo"><div><h2 className="sub">Antes de pagar</h2>{tablero(true)}</div><div><h2 className="sub">Después de pagar</h2>{tablero(false)}</div></section>
       <div className="dos">
         <section className="vidrio panel">
-          <h2>{b ? `Resultados para “${buscar.trim()}”` : nombreEtapa(etapa)}</h2>
-          {!lista.length && <p className="nota" style={{ marginTop: 8 }}>{b ? "Nadie coincide con esa búsqueda." : anon ? "Nadie dejó sus datos todavía." : "No hay nadie en esta etapa."}</p>}
+          <Titulo t={b ? `Resultados para “${buscar.trim()}”` : nombreEtapa(etapa)} nota={!lista.length && (b ? "Nadie coincide con esa búsqueda." : anon ? "Nadie dejó sus datos todavía." : "No hay nadie en esta etapa.")} />
           <div className="casos">
             {lista.slice(0, todo ? undefined : 8).map((x) => (
               <button key={x.id} aria-pressed={x === r} onClick={() => setId(x.id)}>
                 <span className="muestra"><Dibujo p={producto(x.productoId)} /></span>
                 <span className="crece"><b>{x.nombre}</b><small>{cosa(x)} · {pesos(x.total)}</small></span>
-                <span className="der">{x.alerta ? <span className="ficha alerta"><TriangleAlert size={16} />{x.alerta.vista ? "En revisión" : "Revisar"}</span> : b ? <span className="ficha quieta">{nombreEtapa(x.etapa)}</span> : null}<small>{hace(x.cuando, reloj)}</small></span>
+                <span className="der">{x.alerta ? <span className="ficha alerta"><TriangleAlert size={14} />{x.alerta.vista ? "En revisión" : "Revisar"}</span> : b ? <span className="ficha lisa">{nombreEtapa(x.etapa)}</span> : null}<small>{hace(x.cuando, reloj)}</small></span>
               </button>
             ))}
           </div>
-          {!todo && lista.length > 8 && <button className="boton" style={{ marginTop: 12 }} onClick={() => setTodo(true)}>Ver los {lista.length}</button>}
-          {!b && anon > 0 && <p className="nota" style={{ marginTop: 14 }}>{anon === 1 ? "Otra persona llegó hasta aquí sin dejar" : `Otras ${anon} personas llegaron hasta aquí sin dejar`} su correo ni teléfono. No se les puede escribir.</p>}
+          {!todo && lista.length > 8 && <button className="boton mas" onClick={() => setTodo(true)}>Ver los {lista.length}</button>}
+          {!b && anon > 0 && <p className="nota mas">{anon === 1 ? "Otra persona llegó hasta aquí sin dejar" : `Otras ${anon} personas llegaron hasta aquí sin dejar`} su correo ni teléfono. No se les puede escribir.</p>}
         </section>
         {r && <section className="vidrio panel pila" key={r.id}><Detalle r={r} /></section>}
       </div>
@@ -134,7 +133,7 @@ export function Clientes() {
 
 type Grupo = "problemas" | "curso" | "terminados";
 export function Pedidos() {
-  const { vistaTienda: { recorridos }, tomarAlerta } = useEstado();
+  const { vistaTienda: { recorridos }, tomarAlerta, reloj } = useEstado();
   const pedidos = recorridos.filter((r) => r.numero);
   const grupos: Record<Grupo, Recorrido[]> = {
     problemas: pedidos.filter((r) => r.alerta).sort((a, b) => Number(!!a.alerta!.vista) - Number(!!b.alerta!.vista) || (b.plazo?.van ?? 0) - (a.plazo?.van ?? 0)),
@@ -158,18 +157,19 @@ export function Pedidos() {
           {grupos[g].slice(0, todo ? undefined : 12).map((r) => {
             const I = r.etapa === "entregado" ? PackageCheck : r.etapa === "cancelado" ? Undo2 : r.etapa === "preparando" || r.etapa === "por_pagar" ? Clock : Truck;
             return (
-              <li key={r.id} className="pedido">
-                <div><h3>{r.nombre}</h3><small>Pedido {r.numero} · {pesos(r.total)}</small></div>
-                <span className={`ficha ${r.etapa === "entregado" ? "bien" : "quieta"}`}><I size={17} />{nombreEtapa(r.etapa)}</span>
-                {r.alerta ? <div><span className="ficha alerta" style={{ whiteSpace: "normal" }}>{r.alerta.texto}</span><p>{r.alerta.consejo}</p></div> : <div><p>{r.pasos.at(-1)?.texto}</p><small>{r.plazo ? `${r.plazo.van} de ${r.plazo.de} días hábiles` : r.etapa === "por_pagar" ? "Falta el pago" : "Cerrado"}</small></div>}
-                {r.alerta && (r.alerta.vista ? <small>Lo está viendo {r.alerta.vista}</small> : <button className="boton" onClick={() => tomarAlerta(r.id, r.alerta!.tipo)}>Me encargo yo</button>)}
+              <li key={r.id} className="renglon pedido">
+                <div className="fila"><Cara nombre={r.nombre} /><div className="crece"><h3>{r.nombre}</h3><small>Pedido {r.numero} · {pesos(r.total)}</small></div></div>
+                <div><span className={`ficha ${r.etapa === "entregado" ? "bien" : ""}`}><I size={14} />{nombreEtapa(r.etapa)}</span></div>
+                {r.alerta ? <div><p className="alarma">{r.alerta.texto}</p><small>{r.alerta.consejo}</small></div>
+                  : <div className="dias"><span>{r.pasos.at(-1)?.texto}</span>{r.plazo && !["entregado", "cancelado"].includes(r.etapa) ? <><Avance p={r.plazo} /><small>{r.plazo.van} de {r.plazo.de} días hábiles</small></> : <small>{r.etapa === "por_pagar" ? "Falta el pago" : "Cerrado"}</small>}</div>}
+                {r.alerta && !r.alerta.vista ? <button className="boton" onClick={() => tomarAlerta(r.id, r.alerta!.tipo)}>Me encargo yo</button> : <small>{r.alerta ? `Lo está viendo ${r.alerta.vista}` : hace(r.cuando, reloj)}</small>}
               </li>
             );
           })}
         </ul>
-        {!todo && grupos[g].length > 12 && <button className="boton" style={{ marginTop: 14 }} onClick={() => setTodo(true)}>Ver los {grupos[g].length}</button>}
+        {!todo && grupos[g].length > 12 && <button className="boton mas" onClick={() => setTodo(true)}>Ver los {grupos[g].length}</button>}
       </section>
-      <p className="nota" style={{ padding: "0 6px" }}>Los plazos son provisorios: 18 días hábiles en total, 2 para despachar y 7 sin movimientos. Se ajustan cuando el dueño confirme los suyos.</p>
+      <p className="nota al-pie">Los plazos son provisorios: 18 días hábiles en total, 2 para despachar y 7 sin movimientos. Se ajustan cuando el dueño confirme los suyos.</p>
     </>
   );
 }
@@ -180,9 +180,8 @@ export function Atrasos() {
   if (!l.length) return null;
   return (
     <section className="vidrio panel">
-      <h2>{l.length === 1 ? "1 pedido con problemas" : `${l.length} pedidos con problemas`}</h2>
-      <ul className="lista" style={{ marginTop: 14 }}>{l.slice(0, 3).map((r) => <li key={r.id}><h3>{r.nombre} · {r.numero}</h3><p>{r.alerta!.texto}</p></li>)}</ul>
-      <button className="boton" style={{ marginTop: 14 }} onClick={() => ir("pedidos")}>Ver todos</button>
+      <Titulo t={l.length === 1 ? "1 pedido con problemas" : `${l.length} pedidos con problemas`}><button className="boton" onClick={() => ir("pedidos")}>Ver todos</button></Titulo>
+      <ul className="lista">{l.slice(0, 3).map((r) => <li key={r.id} className="fila"><Cara nombre={r.nombre} /><div className="crece"><h3>{r.nombre}</h3><small>{r.alerta!.texto}</small></div><small>{r.numero}</small></li>)}</ul>
     </section>
   );
 }
@@ -196,27 +195,32 @@ export function Carritos() {
   const total = filas.reduce((s, f) => s + f.r.total, 0), sin = anonimos.carrito + anonimos.checkout;
   return (
     <>
-      <p style={{ padding: "0 6px" }}>{filas.length} personas dejaron {pesos(total)} sin pagar en los últimos 7 días.{sin > 0 && ` Hay ${sin} carritos más sin correo ni teléfono.`}</p>
+      <dl className="vidrio cifras tres" style={{ ["--n" as string]: 3 }}>
+        <div><dt>Por recuperar</dt><dd>{pesos(total)}</dd><small>En los últimos 7 días</small></div>
+        <div><dt>Se les puede escribir</dt><dd>{filas.length}</dd><small>Dejaron correo o teléfono</small></div>
+        <div><dt>Sin contacto</dt><dd>{sin}</dd><small>Se fueron antes de dejar sus datos</small></div>
+      </dl>
       <section className="vidrio panel">
-        {!filas.length && <p>No hay carritos con contacto.</p>}
+        <Titulo t="Compras a medias" nota="Qué dejó cada persona y cuándo le escribe el agente."><button className="boton" onClick={() => ir("acciones", "flujos")}>Cambiar tiempos</button></Titulo>
+        {!filas.length && <p className="nota">No hay carritos con contacto.</p>}
         <ul className="lista">
           {filas.map(({ r, c, e }) => {
             const [t, color, I] = e ? SENAL[e.tipo] : SENAL.detenido;
             return (
-              <li key={r.id} className="oportunidad">
-                <span className="muestra"><Dibujo p={producto(r.productoId)} /></span>
-                <div><h3>{r.nombre} · {cosa(r)}</h3><p>{nombreEtapa(r.etapa)} · {pesos(r.total)}</p><small>{hace(r.cuando, reloj)}</small></div>
-                <div>
-                  <span className={`ficha ${color}`}><I size={16} />{t}</span>
-                  <p>{!e || !c ? "Sin seguimiento" : "motivo" in e ? e.motivo : e.tipo === "espera" ? `Le escribe ${cuando(e.cuando, reloj)} por ${c.canal === "correo" ? "correo" : "WhatsApp"}` : pasosDe(c.flujo, config)[e.paso].objetivo}</p>
-                  {c && <button className="enlace" onClick={() => elegirCaso(c.id)}>Ver seguimiento</button>}
+              <li key={r.id} className="renglon carrito">
+                <div className="fila"><span className="muestra"><Dibujo p={producto(r.productoId)} /></span><div className="crece"><h3>{r.nombre}</h3><small>{cosa(r)} · {hace(r.cuando, reloj)}</small></div></div>
+                <div><span className="monto">{pesos(r.total)}</span></div>
+                <div className="sobre" style={{ gap: 5, justifyItems: "start" }}>
+                  <span className={`ficha ${color}`}><I size={14} />{e?.tipo === "espera" ? cuando(e.cuando, reloj) : t}</span>
+                  <small>{!e || !c ? "Sin seguimiento" : "motivo" in e ? e.motivo : e.tipo === "espera" ? `Le escribe por ${c.canal === "correo" ? "correo" : "WhatsApp"}` : pasosDe(c.flujo, config)[e.paso].objetivo}</small>
                 </div>
+                {c ? <button className="boton" aria-label={`Ver el seguimiento de ${r.nombre}`} onClick={() => elegirCaso(c.id)}>Ver</button> : <span />}
               </li>
             );
           })}
         </ul>
       </section>
-      <p className="nota" style={{ padding: "0 6px" }}>Estas decisiones cambian al instante según tus límites. <button className="enlace" onClick={() => ir("agente")}>Ajustar los límites</button></p>
+      <p className="nota al-pie">Estas decisiones cambian al instante según tus límites. <button className="enlace" onClick={() => ir("agente", "limites")}>Ajustar los límites</button></p>
     </>
   );
 }

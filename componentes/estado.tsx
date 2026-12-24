@@ -19,7 +19,9 @@ export interface Servidor { datos: DatosPanel; acciones: AccionesPanel }
 
 interface Estado {
   servidor?: Servidor; pedir: (f: (a: AccionesPanel) => Promise<Respuesta>) => Promise<Respuesta | undefined>;
-  vista: Vista; ir: (v: Vista) => void;
+  vista: Vista; ir: (v: Vista, parte?: string) => void;
+  /** Con qué pestaña abrir la pantalla, si alguien la pidió. */
+  parte: string;
   config: Config; cambiar: (c: Partial<Config>) => void;
   chats: Conversacion[]; solicitudes: Solicitud[]; saber: Saber[]; actividad: Suceso[];
   /** Lo que espera a una persona: decisiones y conversaciones entregadas. */
@@ -45,6 +47,7 @@ export function Proveedor({ servidor: inicial, ficha, children }: { servidor?: S
   const [informado, setInformado] = useState(inicial?.datos.informado ?? {});
   usarFicha(ficha, informado);
   const [vista, setVista] = useState<Vista>("inicio");
+  const [parte, setParte] = useState("");
   const [config, setConfig] = useState<Config>(inicial?.datos.config ?? { ...CONFIG_INICIAL, ...ficha?.config });
   const [chatElegido, setChatElegido] = useState("");
   const [miId, setMiId] = useState("");
@@ -71,7 +74,7 @@ export function Proveedor({ servidor: inicial, ficha, children }: { servidor?: S
     return () => clearTimeout(t);
   }, [aviso]);
 
-  const ir = useCallback((v: Vista) => { location.hash = v; setVista(v); scrollTo(0, 0); }, []);
+  const ir = useCallback((v: Vista, p = "") => { location.hash = v; setVista(v); setParte(p); scrollTo(0, 0); }, []);
   const avisar = useCallback((texto: string, deshacer?: () => void) => setAviso({ texto, deshacer, n: Date.now() }), []);
   const ultima = useRef(demo);
   ultima.current = demo;
@@ -150,7 +153,7 @@ export function Proveedor({ servidor: inicial, ficha, children }: { servidor?: S
   }, [acciones, cambiarDemo, config, miId, pedir, pensando]);
 
   const valor = useMemo<Estado>(() => ({
-    vista, ir, config, actividad, esperan, mejoras, avisar, chatElegido, pensando, hablar,
+    vista, parte, ir, config, actividad, esperan, mejoras, avisar, chatElegido, pensando, hablar,
     miChat: seg.chats.find((c) => c.id === miId), otroChat: () => setMiId(""),
     elegirChat: (id) => { setChatElegido(id); if (id && vista !== "conversaciones") ir("conversaciones"); },
     quitar: (i) => acciones ? void pedir((a) => a.quitar(miId, i)) : cambiarDemo((d) => demo_.quitar(d, miId, i)),
@@ -211,7 +214,7 @@ export function Proveedor({ servidor: inicial, ficha, children }: { servidor?: S
     },
     alternarFlujo: (id) => acciones ? void pedir((a) => a.flujo(id)) : setApagados((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id])),
     reiniciar: () => { setDemo(demo_.iniciar(config)); setCasoElegido(""); setChatElegido(""); setMiId(""); },
-  }), [vista, ir, config, actividad, esperan, mejoras, avisar, chatElegido, miId, pensando, hablar, cambiarDemo, seg, apagados, acciones, datos, pedir, guardar, demo, casoElegido, informado]);
+  }), [vista, parte, ir, config, actividad, esperan, mejoras, avisar, chatElegido, miId, pensando, hablar, cambiarDemo, seg, apagados, acciones, datos, pedir, guardar, demo, casoElegido, informado]);
 
   return (
     <Ctx.Provider value={valor}>

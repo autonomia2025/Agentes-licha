@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Hand, SendHorizontal } from "lucide-react";
 import { resumir, type Conversacion } from "../lib/agente.ts";
 import { pesos, producto } from "../lib/datos.ts";
@@ -13,7 +13,7 @@ type Filtro = "todas" | "atencion" | "ia";
 const CANAL = { web: "Chat de la tienda", whatsapp: "WhatsApp", correo: "Correo" };
 
 export function Conversaciones() {
-  const { chats, esperan, chatElegido, elegirChat, responderChat, estadoChat, reloj } = useEstado();
+  const { chats, esperan, chatElegido, elegirChat, responderChat, estadoChat, reloj, config } = useEstado();
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const [hilo, setHilo] = useState(!!chatElegido);
   const [texto, setTexto] = useState("");
@@ -41,25 +41,32 @@ export function Conversaciones() {
             {!visibles.length && <p className="nota">No hay conversaciones aquí.</p>}
             {visibles.map((c) => (
               <button key={c.id} aria-current={c.id === chat.id || undefined} onClick={() => { elegirChat(c.id); setTexto(""); setHilo(true); }}>
-                <Cara nombre={c.nombre} />
+                <Cara nombre={c.nombre} canal={c.canal} />
                 <span className="crece"><b>{c.nombre}</b><small>{c.mensajes.at(-1)?.texto}</small></span>
-                {teNecesita(c) ? <span className="cuenta" aria-label="Te necesita">!</span> : <small>{cuando(c.actualizada, reloj).replace("hoy ", "")}</small>}
+                <span className="der"><small>{cuando(c.actualizada, reloj).replace("hoy ", "")}</small>{teNecesita(c) && <i className="pide" role="img" aria-label="Te necesita" title="Te necesita" />}</span>
               </button>
             ))}
           </div>
           <div className="hilo">
             <header className="fila">
               <button className="boton redondo volver" aria-label="Volver a la lista" onClick={() => setHilo(false)}><ArrowLeft size={20} /></button>
-              <div className="crece"><h2>{chat.nombre}</h2><small>{CANAL[chat.canal]} · {{ agente: "Responde el agente", persona: "Respondes tú", cerrada: "Resuelta" }[chat.estado]}</small></div>
-              {chat.estado === "persona" && <button className="boton" onClick={() => estadoChat(chat.id, "cerrada")}>Resuelta</button>}
-              <button className="boton" onClick={() => estadoChat(chat.id, chat.estado === "persona" ? "agente" : "persona")}>{chat.estado === "persona" ? "Devolver" : "Responder yo"}</button>
+              <Cara nombre={chat.nombre} />
+              <div className="crece"><h2>{chat.nombre}</h2><small>{CANAL[chat.canal]}</small></div>
+              {chat.estado === "persona" && <><button className="boton solo" onClick={() => estadoChat(chat.id, "agente")}>Devolver a {config.vendedora}</button><button className="boton" onClick={() => estadoChat(chat.id, "cerrada")}><Check size={16} />Resuelta</button></>}
             </header>
             <div className="mensajes" ref={caja}>
-              {chat.mensajes.map((m, i) => <div key={`${chat.id}${i}`} className={`globito ${m.de === "persona" ? "tu" : m.de}`}><ConEnlaces texto={m.texto} />{m.salida && <small style={{ display: "block", marginTop: 4, color: "inherit", fontWeight: 600 }}>{m.salida === "pendiente" ? "Enviando…" : `No se envió. ${m.nota ?? ""}`}</small>}</div>)}
+              {chat.mensajes.map((m, i) => <Fragment key={`${chat.id}${i}`}><div className={`globito ${m.de === "persona" ? "tu" : m.de}`}><ConEnlaces texto={m.texto} />{m.salida && <small style={{ display: "block", marginTop: 4, color: "inherit", fontWeight: 600 }}>{m.salida === "pendiente" ? "Enviando…" : `No se envió. ${m.nota ?? ""}`}</small>}</div>
+                {(chat.mensajes[i + 1]?.de !== m.de || chat.mensajes[i + 1].cuando - m.cuando > 600_000) && <small className={`a-las ${m.de === "cliente" ? "" : "suya"}`}>{m.de === "agente" ? `${config.vendedora}, ` : m.de === "persona" ? "Tú, " : ""}{cuando(m.cuando, reloj).replace("hoy ", "")}</small>}</Fragment>)}
               {chat.estado === "persona" && chat.motivo && <p className="entrega nota"><Hand size={15} />Te la entregó el agente: {chat.motivo.charAt(0).toLowerCase() + chat.motivo.slice(1)}.</p>}
               {suyas.map((s) => <div key={s.id} className="decide"><Decision s={s} /></div>)}
             </div>
-            {chat.estado === "persona" && (
+            {chat.estado !== "persona" ? (
+              <footer className="fila">
+                <span className="orbe" style={{ width: 30, height: 30 }} />
+                <small className="crece">{chat.estado === "cerrada" ? "Esta conversación quedó resuelta." : `${config.vendedora} está a cargo de esta conversación.`}</small>
+                <button className="boton" onClick={() => estadoChat(chat.id, "persona")}>Responder yo</button>
+              </footer>
+            ) : (
               <footer>
                 <form className="escribe" onSubmit={(e) => { e.preventDefault(); enviar(); }}>
                   <input id="respuesta" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={chat.nombre === "Visita web" ? "Escribe tu respuesta" : `Escríbele a ${chat.nombre.split(" ")[0]}`} aria-label="Tu mensaje" autoComplete="off" maxLength={1000} />
@@ -68,7 +75,7 @@ export function Conversaciones() {
               </footer>
             )}
           </div>
-          <aside className="contexto pila" style={{ gap: 22 }}><Contexto c={chat} /></aside>
+          <aside className="contexto"><Contexto c={chat} /></aside>
         </div>
       )}
     </>
@@ -88,13 +95,13 @@ function Contexto({ c }: { c: Conversacion }) {
       {!!suyos.length && (
         <div>
           <h3>Sus compras</h3>
-          {!c.verificado && <small>Según el contacto que dejó, sin comprobar.</small>}
-          <ul className="resumen">{suyos.map((r) => <li key={r.id}>{r.numero ? `Pedido ${r.numero}` : producto(r.productoId).nombre} · {pesos(r.total)}<br /><small>{ETAPAS.find((e) => e.id === r.etapa)?.nombre ?? "Cancelado"}</small></li>)}</ul>
+          {!c.verificado && <small style={{ display: "block", marginBottom: 10 }}>Según el contacto que dejó, sin comprobar.</small>}
+          <ul className="resumen">{suyos.map((r) => <li key={r.id} className="compra">{r.numero ? `Pedido ${r.numero}` : producto(r.productoId).nombre} · {pesos(r.total)}<small>{ETAPAS.find((e) => e.id === r.etapa)?.nombre ?? "Cancelado"}</small></li>)}</ul>
         </div>
       )}
       {!!pasos.length && (
         <div>
-          <h3 style={{ marginBottom: 12 }}>Qué hizo y por qué</h3>
+          <h3>Qué hizo y por qué</h3>
           <ul className="pasos">{pasos.map((p, i) => <li key={i} className={p.freno ? "freno" : ""}>{p.freno ? <Hand size={16} /> : <Check size={16} />}<span>{p.texto}</span></li>)}</ul>
         </div>
       )}

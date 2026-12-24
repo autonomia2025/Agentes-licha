@@ -1,12 +1,12 @@
 "use client";
-import { useState } from "react";
-import { Check, Clock } from "lucide-react";
+import { useEffect, useState } from "react";
+import { CalendarClock, Check, Clock } from "lucide-react";
 import { producto } from "../lib/datos.ts";
 import { evaluar, flujo, pasosDe, type Caso, type Estado } from "../lib/seguimientos.ts";
 import { useEstado } from "./estado.tsx";
 import { Mensajes } from "./Mensajes.tsx";
 import { Carritos, cuando, SENAL } from "./Recorridos.tsx";
-import { Dibujo, Segmento } from "./piezas.tsx";
+import { Cara, Dibujo, Segmento, Titulo } from "./piezas.tsx";
 
 const largo = new Intl.DateTimeFormat("es-CL", { timeZone: "America/Santiago", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
@@ -26,18 +26,19 @@ function EnMarcha() {
   const f = c && flujo(c.flujo), e = c && estado(c), suyos = c ? envios.filter((x) => x.clave.startsWith(`${c.id}:`)) : [];
   return (
     <>
-      <section className="vidrio panel fila entre envuelve">
-        <div><h2>{largo.format(reloj).replace(/^./, (l) => l.toUpperCase())}</h2><p className="nota">{servidor ? "El agente revisa solo. También puedes pedírselo ahora." : "Reloj de prueba. Adelántalo y mira qué hace el agente."}</p></div>
-        <div className="fila envuelve">
+      <section className="vidrio panel fila envuelve reloj">
+        <span className="icono"><CalendarClock size={18} /></span>
+        <div className="crece"><h2>{largo.format(reloj).replace(/^./, (l) => l.toUpperCase())}</h2><p className="nota">{servidor ? "El agente revisa solo. También puedes pedírselo ahora." : "Reloj de prueba. Adelántalo y mira qué hace el agente."}</p></div>
+        <div className="fila envuelve" style={{ gap: 8 }}>
           {servidor
             ? <button className="boton fuerte" disabled={ocupado} onClick={async () => { setOcupado(true); await pedir((a) => a.revisar()); setOcupado(false); }}>{ocupado ? "Revisando…" : "Revisar ahora"}</button>
-            : <><button className="boton fuerte" onClick={() => avanzar(1)}>+1 hora</button><button className="boton fuerte" onClick={() => avanzar(24)}>+1 día</button><button className="boton" onClick={reiniciar}>Reiniciar</button></>}
+            : <><button className="boton tenue" onClick={() => avanzar(1)}>+1 hora</button><button className="boton tenue" onClick={() => avanzar(24)}>+1 día</button><button className="boton solo" onClick={reiniciar}>Reiniciar</button></>}
         </div>
       </section>
       <div className="dos">
         <section className="vidrio panel">
-          <div className="fila entre envuelve"><h2>Personas en seguimiento</h2>
-            <Segmento nombre="Filtrar" valor={filtro} alCambiar={(v) => { setFiltro(v); setTodo(false); setId(""); }} opciones={[["pendientes", "Por escribir"], ["enviados", "Escritos"], ["frenados", "Frenados"]]} /></div>
+          <Titulo t="Personas en seguimiento">
+            <Segmento nombre="Filtrar" valor={filtro} alCambiar={(v) => { setFiltro(v); setTodo(false); setId(""); }} opciones={[["pendientes", "Por escribir"], ["enviados", "Escritos"], ["frenados", "Frenados"]]} /></Titulo>
           <div className="casos">
             {orden.slice(0, todo ? undefined : 10).map((x) => {
               const s = estado(x), [t, color, I] = SENAL[s.tipo];
@@ -45,27 +46,30 @@ function EnMarcha() {
                 <button key={x.id} aria-pressed={x.id === c?.id} onClick={() => setId(x.id)}>
                   <span className="muestra"><Dibujo p={producto(x.productoId)} /></span>
                   <span className="crece"><b>{x.persona}</b><small>{flujo(x.flujo).nombre}</small></span>
-                  <span className="der"><span className={`ficha ${color}`}><I size={16} />{t}</span><small>{s.tipo === "espera" ? cuando(s.cuando, reloj) : `${x.enviados.length} de ${pasosDe(x.flujo, config).length} enviados`}</small></span>
+                  <span className="der"><span className={`ficha ${color}`}><I size={14} />{s.tipo === "espera" ? cuando(s.cuando, reloj) : t}</span>{!!x.enviados.length && <small>{x.enviados.length} de {pasosDe(x.flujo, config).length} enviados</small>}</span>
                 </button>
               );
             })}
           </div>
-          {!todo && orden.length > 10 && <button className="boton" style={{ marginTop: 12 }} onClick={() => setTodo(true)}>Ver los {orden.length}</button>}
+          {!todo && orden.length > 10 && <button className="boton mas" onClick={() => setTodo(true)}>Ver los {orden.length}</button>}
         </section>
-        {!c || !f || !e ? <section className="vidrio panel"><p>No hay nadie en esta lista.</p></section> : <section className="vidrio panel pila">
-          <div><h2>{c.persona}</h2><small>{f.nombre} · {(c.canal ?? f.canal) === "correo" ? "Correo" : "WhatsApp"}</small></div>
-          <p>{detalle(e)}</p>
-          <ol className="pasos">{pasosDe(f.id, config).map((p, i) => <li key={i}>{c.enviados.some((x) => x.paso === i) ? <Check size={17} /> : <Clock size={17} style={{ color: "var(--suave)" }} />}<span><b>{p.cuando}</b><br />{p.objetivo}</span></li>)}</ol>
-          {suyos.map((m) => <div key={m.clave}><div className="globito agente" style={{ maxWidth: "100%" }}>{m.texto}</div><small>{cuando(m.cuando, reloj)}{m.fallo && " · No salió"}</small></div>)}
-          <div className="fila envuelve">
+        {!c || !f || !e ? <section className="vidrio panel"><p className="nota">No hay nadie en esta lista.</p></section> : <section className="vidrio panel pila">
+          <div className="fila"><Cara nombre={c.persona} canal={c.canal ?? f.canal} /><div className="crece"><h2>{c.persona}</h2><small>{f.nombre} · {(c.canal ?? f.canal) === "correo" ? "Correo" : "WhatsApp"}</small></div></div>
+          <p className="caja">{detalle(e)}</p>
+          <ol className="linea">{pasosDe(f.id, config).map((p, i) => {
+            const va = c.enviados.some((x) => x.paso === i), m = suyos.find((x) => x.clave.endsWith(`:${i}`));
+            return <li key={i}><span className={`nudo ${va ? "si" : ""}`}>{va ? <Check size={13} strokeWidth={2.6} /> : <Clock size={13} />}</span><h3>{p.cuando}</h3><small>{p.objetivo}</small>
+              {m && <><div className="globito agente ancho">{m.texto}</div><small style={{ marginTop: 6 }}>{cuando(m.cuando, reloj)}{m.fallo && " · No salió"}</small></>}</li>;
+          })}</ol>
+          {e.tipo !== "terminado" && <div className="fila envuelve" style={{ gap: 8 }}>
             {(e.tipo === "espera" || e.tipo === "listo" || e.tipo === "aprobar") && <button className="boton fuerte" onClick={() => enviarCaso(c.id)}>{e.tipo === "aprobar" ? "Aprobar y enviar" : "Enviar ahora"}</button>}
-            {e.tipo !== "terminado" && <button className="boton" onClick={() => editarCaso(c.id, { pausado: !c.pausado })}>{c.pausado ? "Devolver al agente" : "Lo llevo yo"}</button>}
-          </div>
+            <button className="boton" onClick={() => editarCaso(c.id, { pausado: !c.pausado })}>{c.pausado ? "Devolver al agente" : "Lo llevo yo"}</button>
+          </div>}
           <div>
-            <h3>{servidor ? "Marcar que la persona…" : "¿Y si la persona…?"}</h3>
-            <div className="fila envuelve" style={{ marginTop: 10 }}>
+            <h3 className="sub">{servidor ? "Marcar que la persona…" : "Prueba qué hace si la persona…"}</h3>
+            <div className="fila envuelve" style={{ gap: 8 }}>
               {([["respondio", "Responde"], ["compro", "Compra"], ["reclamo", "Reclama"], ["baja", "Se da de baja"]] as const).map(([k, t]) => (
-                <button key={k} className={`boton ${c[k] ? "fuerte" : ""}`} aria-pressed={!!c[k]} onClick={() => editarCaso(c.id, { [k]: !c[k] })}>{t}</button>
+                <button key={k} className="boton" aria-pressed={!!c[k]} onClick={() => editarCaso(c.id, { [k]: !c[k] })}>{t}</button>
               ))}
             </div>
           </div>
@@ -77,7 +81,9 @@ function EnMarcha() {
 
 type Parte = "marcha" | "flujos" | "carritos";
 export function Acciones() {
-  const [parte, setParte] = useState<Parte>("marcha");
+  const { parte: pedida, casoElegido } = useEstado(), [parte, setParte] = useState<Parte>(() => (["marcha", "flujos", "carritos"] as const).find((p) => p === pedida) ?? "marcha");
+  useEffect(() => { if (pedida === "flujos" || pedida === "carritos") setParte(pedida); }, [pedida]);
+  useEffect(() => { if (casoElegido) setParte("marcha"); }, [casoElegido]);
   return (
     <>
       <header className="cabeza">

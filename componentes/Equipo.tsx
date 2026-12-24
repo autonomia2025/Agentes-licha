@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Copy, LogOut } from "lucide-react";
 import { useEstado } from "./estado.tsx";
-import { Interruptor, Segmento } from "./piezas.tsx";
+import { Interruptor, Segmento, Titulo } from "./piezas.tsx";
 
 export function Equipo() {
   const { servidor, pedir, avisar } = useEstado();
@@ -17,10 +17,9 @@ export function Equipo() {
   };
   return (
     <section className="vidrio panel pila">
-      <div className="fila entre envuelve">
-        <div><h2>Quién puede entrar</h2><small>Entraste como {yo.nombre}, {yo.rol === "dueno" ? "dueño" : "equipo"}</small></div>
-        <button className="boton" onClick={() => pedir((a) => a.salir())}><LogOut size={18} />Salir</button>
-      </div>
+      <Titulo t="Quién puede entrar" nota={`Entraste como ${yo.nombre}, ${yo.rol === "dueno" ? "dueño" : "equipo"}`}>
+        <button className="boton" onClick={() => pedir((a) => a.salir())}><LogOut size={16} />Salir</button>
+      </Titulo>
       {yo.rol === "dueno" && (
         <>
           <ul className="lista">

@@ -8,7 +8,7 @@ Agente de ventas y atención para una tienda Shopify que vende por dropshipping.
 
 | Pieza | Estado |
 | --- | --- |
-| Panel y chat de demostración | Hecho, con datos ficticios |
+| Panel y chat de demostración | Hecho y rediseñado, con datos ficticios |
 | Reglas: descuentos, permisos, mensajes, reembolsos | Hecho y probado |
 | Motor de seguimientos: 11 acciones, horario, topes y freno | Hecho y probado, con mensajes simulados |
 | Recuperar carritos: siempre, con el tiempo y el texto que ponga el dueño | Hecho y probado, con mensajes simulados |
@@ -112,6 +112,9 @@ Cómo quedó:
 - El dueño completa desde el panel lo que falta (garantía, pagos, boleta) y el agente lo usa enseguida.
 - Con la tienda real no se muestran resultados inventados: Inicio dice qué necesita una decisión y qué falta para encenderlo.
 - Sin el costo de un producto, el agente no ofrece descuentos en él.
+- La vendedora se llama Sofía. Se puede cambiar en Agente, "Cómo habla".
+- Cada texto que guarda el dueño se manda solo a aprobar a Meta por Kapso, y su estado se ve junto al mensaje. Mientras tanto se usa el texto original, si ya está aprobado. Los correos no lo necesitan.
+- Diseño: un solo color fuerte para la acción principal, estados en pastillas suaves y la misma escala de espacios en todas las pantallas.
 - De salud no aconseja: una duda va al equipo y una reacción pasa a una persona.
 - "Mejoras" parte con lo que conviene corregir en la tienda publicada. Los cambios los hace el dueño en Shopify.
 
@@ -164,7 +167,6 @@ Falta comprobar con cuentas reales:
 | Garantía que se cumple | Fase 6 | El agente no la confirma ni la niega: te pregunta y responde lo que tú digas |
 | Plazo de entrega que se comunica | Fase 5 | El publicado en la política de envío; el dueño debe confirmarlo |
 | Escribir por correo a quien dejó su checkout sin haber respondido sobre publicidad | Fase 6 | Se le escribe, diciendo por qué y con un enlace para no recibir más. El dueño debe confirmarlo con quien lo asesore en lo legal |
-| Nombre de la vendedora | Fase 5 | "Sofía" |
 | Por qué conviene cada producto y con qué combina | Fase 5 | El agente vende solo con lo publicado |
 | Otra app que ya escriba por carritos abandonados | Fase 7 | Hay que apagarla antes, para no escribir doble |
 | Costo de cada producto | Fase 6 | No se ofrece ningún descuento |

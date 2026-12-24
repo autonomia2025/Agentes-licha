@@ -4,7 +4,7 @@ import { Check, Eye, EyeOff, Hand, LayoutDashboard, Minus, RotateCcw, SendHorizo
 import { precioCon } from "../lib/herramientas.ts";
 import { conArticulo, FICHA, hay, pesos, producto, PRODUCTOS, saludo, TIENDA } from "../lib/datos.ts";
 import { useEstado } from "./estado.tsx";
-import { ConEnlaces, Dibujo } from "./piezas.tsx";
+import { ConEnlaces, Dibujo, Titulo } from "./piezas.tsx";
 
 
 function Escena() {
@@ -65,16 +65,16 @@ export function Tienda() {
       </header>
       {verCarrito && (
         <section className="vidrio panel">
-          <h2>{carrito.length ? "Tu carrito" : "Tu carrito está vacío"}</h2>
-          <ul className="lista" style={{ marginTop: 12 }}>
+          <Titulo t={carrito.length ? "Tu carrito" : "Tu carrito está vacío"} />
+          <ul className="lista">
             {carrito.map((i, k) => (
               <li key={i.id + i.opcion} className="fila"><span className="muestra"><Dibujo p={producto(i.id)} /></span>
                 <div className="crece"><h3>{producto(i.id).nombre}{i.n > 1 && ` × ${i.n}`}</h3><small>{i.opcion ?? producto(i.id).detalle}{miChat?.descuentos[i.id] ? ` · ${miChat.descuentos[i.id]}% de descuento` : ""}</small></div>
                 <b>{pesos(precio(i.id) * i.n)}</b>
-                <button className="boton redondo" aria-label={`Quitar ${producto(i.id).nombre}`} onClick={() => quitar(k)}><X size={18} /></button></li>
+                <button className="boton solo redondo" aria-label={`Quitar ${producto(i.id).nombre}`} onClick={() => quitar(k)}><X size={18} /></button></li>
             ))}
           </ul>
-          {!!carrito.length && <div className="fila entre" style={{ marginTop: 16 }}><b>Total {pesos(total)}</b><button className="boton fuerte" onClick={() => avisar("Es una demostración: aquí se abriría el pago de Shopify")}>Ir a pagar</button></div>}
+          {!!carrito.length && <div className="fila entre" style={{ marginTop: 20 }}><b>Total {pesos(total)}</b><button className="boton fuerte" onClick={() => avisar("Es una demostración: aquí se abriría el pago de Shopify")}>Ir a pagar</button></div>}
         </section>
       )}
       <section className="portada">
@@ -95,9 +95,9 @@ export function Tienda() {
         <section className="vidrio asistente" aria-label={`Chat con ${config.vendedora}`}>
           <header className="fila">
             <span className={`orbe ${config.activo ? "" : "pausa"}`} /><div className="crece"><h2>{config.vendedora}</h2><small>{miChat?.estado === "persona" ? "Te responde una persona del equipo" : config.activo ? TIENDA : "En pausa"}</small></div>
-            {!!lineas.length && <button className="boton redondo" aria-label="Empezar otra conversación" title="Empezar otra conversación" onClick={otroChat}><RotateCcw size={18} /></button>}
-            <button className="boton redondo" aria-pressed={adentro} aria-label="Mostrar lo que hace por dentro" title="Mostrar lo que hace por dentro" onClick={() => setAdentro((v) => !v)}>{adentro ? <Eye size={19} /> : <EyeOff size={19} />}</button>
-            <button className="boton redondo" aria-label="Minimizar" onClick={() => setAbierto(false)}><Minus size={19} /></button>
+            {!!lineas.length && <button className="boton solo redondo" aria-label="Empezar otra conversación" title="Empezar otra conversación" onClick={otroChat}><RotateCcw size={18} /></button>}
+            <button className="boton solo redondo" aria-pressed={adentro} aria-label="Mostrar lo que hace por dentro" title="Mostrar lo que hace por dentro" onClick={() => setAdentro((v) => !v)}>{adentro ? <Eye size={19} /> : <EyeOff size={19} />}</button>
+            <button className="boton solo redondo" aria-label="Minimizar" onClick={() => setAbierto(false)}><Minus size={19} /></button>
           </header>
           <div className="mensajes" ref={caja} aria-live="polite">
             <div className="globito cliente">{saludo(config)}</div>

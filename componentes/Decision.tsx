@@ -33,16 +33,16 @@ export function Decision({ s, nombre }: { s: Solicitud; nombre?: string }) {
     <div>
       <h3>{NOMBRE_SOLICITUD[s.tipo]}{s.monto && s.tipo !== "descuento" ? `: ${pesos(s.monto)}` : ""}</h3>
       {nombre && <small>{nombre} · <button className="enlace" onClick={() => elegirChat(s.conversacionId)}>ver conversación</button></small>}
-      <p style={{ margin: "6px 0" }}>{duda ? `“${s.detalle}”` : s.detalle}</p>
+      <p style={{ margin: "8px 0 4px" }}>{duda ? `“${s.detalle}”` : s.detalle}</p>
       <p className="nota">{duda ? "Tu respuesta le llega ahora mismo." : s.motivo}</p>
       {duda ? (
-        <form style={{ marginTop: 12 }} onSubmit={(e) => { e.preventDefault(); if (texto.trim()) void decidir(true); }}>
+        <form className="pila junta" style={{ marginTop: 14 }} onSubmit={(e) => { e.preventDefault(); if (texto.trim()) void decidir(true); }}>
           <div className="escribe"><input id={`r-${s.id}`} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Escribe la respuesta" aria-label="Tu respuesta" autoComplete="off" maxLength={1000} /></div>
-          <label className="fila" style={{ minHeight: 44 }}><input type="checkbox" checked={ensenar} onChange={(e) => setEnsenar(e.target.checked)} /><span>Usarla cuando vuelvan a preguntar</span></label>
-          <button className="boton fuerte" disabled={ocupado || !texto.trim()}>Responder</button>
+          <div className="fila entre envuelve"><label className="fila" style={{ gap: 9, minHeight: 40, fontSize: 14 }}><input type="checkbox" checked={ensenar} onChange={(e) => setEnsenar(e.target.checked)} /><span>Usarla cuando vuelvan a preguntar</span></label>
+          <button className="boton fuerte" disabled={ocupado || !texto.trim()}>Responder</button></div>
         </form>
       ) : (
-        <div className="fila envuelve" style={{ marginTop: 12 }}>
+        <div className="fila envuelve" style={{ marginTop: 14, gap: 8 }}>
           {soloDueno ? <small>Lo aprueba el dueño.</small> : <button className="boton fuerte" disabled={ocupado} onClick={() => decidir(true)}>Aprobar</button>}
           <button className="boton" disabled={ocupado} onClick={() => decidir(false)}>Rechazar</button>
         </div>

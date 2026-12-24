@@ -1,14 +1,14 @@
 "use client";
-import { Check, X } from "lucide-react";
+import { ArrowRight, Check, X } from "lucide-react";
 import { useState } from "react";
 import { FRENOS, type Freno } from "../lib/agente.ts";
-import { FICHA, HABILIDADES, PRODUCTOS, TIENDA } from "../lib/datos.ts";
+import { FICHA, HABILIDADES, PRODUCTOS, saludo, TIENDA } from "../lib/datos.ts";
 import { descuentoPosible, margenTras } from "../lib/politicas.ts";
 import type { Autonomia, Tono } from "../lib/tipos.ts";
 import { Conexiones } from "./Conexiones.tsx";
 import { Equipo } from "./Equipo.tsx";
 import { useEstado } from "./estado.tsx";
-import { Interruptor, Segmento } from "./piezas.tsx";
+import { Dibujo, Interruptor, Segmento, Titulo } from "./piezas.tsx";
 
 export function Mejoras() {
   const { mejoras, aplicarMejora, avisar, chats } = useEstado();
@@ -22,21 +22,22 @@ export function Mejoras() {
       </div></header>
       {!!frenos.length && (
         <section className="vidrio panel">
-          <h2>Por qué no compran</h2><p className="nota">Lo que contaron en las conversaciones.</p>
-          <ul className="lista" style={{ marginTop: 14 }}>{frenos.map(({ k, l }) => {
+          <Titulo t="Por qué no compran" nota="Lo que contaron en las conversaciones." />
+          <ul className="lista">{frenos.map(({ k, l }) => {
             const cita = l.find((c) => c.freno!.detalle)?.freno!.detalle;
-            return <li key={k} className="fila entre"><div className="crece"><h3>{FRENOS[k]}</h3>{cita && <small>“{cita}”</small>}</div><b>{l.length} {l.length === 1 ? "persona" : "personas"}</b></li>;
+            return <li key={k} className="motivo"><div><h3>{FRENOS[k]}</h3>{cita && <small>“{cita}”</small>}</div><div className="barra"><i className="pronto" style={{ width: `${(l.length / frenos[0].l.length) * 100}%` }} /></div><b>{l.length} {l.length === 1 ? "persona" : "personas"}</b></li>;
           })}</ul>
         </section>
       )}
       {mejoras.map((m) => (
-        <section key={m.id} className="vidrio panel pila">
-          <div className="fila entre envuelve"><h2>{m.titulo}</h2>{!!m.veces && <small>{m.veces} personas · {m.efecto.toLowerCase()}</small>}</div>
-          {m.cita ? <blockquote>“{m.cita}”</blockquote> : <p>{m.efecto}</p>}
-          <div className="compara"><p><small>Hoy dice</small><br />{m.antes}</p><p><small>Propuesta</small><br />{m.despues}</p></div>
-          <div>
-            {m.aplicada ? <span className="ficha bien" style={{ minHeight: 44 }}><Check size={17} />{m.veces ? "Aprobada. Se publicará al conectar la tienda." : "Resuelto"}</span>
+        <section key={m.id} className="vidrio panel">
+          <Titulo t={m.titulo} nota={m.veces ? `${m.veces} personas · ${m.efecto.toLowerCase()}` : m.efecto}>
+            {m.aplicada ? <span className="ficha bien"><Check size={14} />{m.veces ? "Aprobada. Se publicará al conectar la tienda." : "Resuelto"}</span>
               : <button className="boton fuerte" onClick={() => { aplicarMejora(m.id, true); avisar(m.veces ? "Mejora aprobada" : "Marcado como resuelto", () => aplicarMejora(m.id, false)); }}>{m.veces ? "Aprobar cambio" : "Ya lo arreglé"}</button>}
+          </Titulo>
+          <div className="mejora">
+            {m.cita && <blockquote>“{m.cita}”</blockquote>}
+            <div className="compara"><div className="caja"><small>Hoy dice</small>{m.antes}</div><ArrowRight size={20} /><div className="caja"><small>Propuesta</small>{m.despues}</div></div>
           </div>
         </section>
       ))}
@@ -50,8 +51,11 @@ const AUTONOMIA: Record<Autonomia, string> = {
   avanzado: "También cancela o corrige pedidos sin despachar, y devuelve dinero si está dentro del plazo.",
 };
 
+const PARTES = [["voz", "Cómo habla"], ["limites", "Límites"], ["sabe", "Qué sabe"], ["conexiones", "Conexiones"]] as const;
+type Parte = (typeof PARTES)[number][0];
 export function Agente() {
-  const { config: c, cambiar, ir, saber, olvidar, conexiones } = useEstado();
+  const { config: c, cambiar, ir, saber, olvidar, conexiones, parte: pedida, servidor } = useEstado();
+  const [parte, setParte] = useState<Parte>(() => PARTES.find(([p]) => p === pedida)?.[0] ?? "voz");
   const real = conexiones.real;
   const rebajables = PRODUCTOS.map((p) => ({ p, d: descuentoPosible(p, c) }));
   const slider = (id: "descuentoMax" | "margenMinimo" | "maxMensajesSemana", nombre: string, min: number, max: number, sufijo: string) => (
@@ -64,58 +68,70 @@ export function Agente() {
     <>
       <header className="cabeza">
         <div><h1>Enséñale a trabajar</h1><p>Como a alguien que entra a tu equipo: cómo habla, qué puede hacer y hasta dónde.</p></div>
-        <button className="boton fuerte" onClick={() => ir("tienda")}>Probarlo en la tienda</button>
+        <Segmento nombre="Ver" valor={parte} alCambiar={setParte} opciones={PARTES.map(([v, t]): [Parte, string] => [v, v === "conexiones" && servidor ? "Conexiones y equipo" : t])} />
       </header>
-      <div className="iguales">
-        <div className="pila" style={{ gap: 20 }}>
+      {parte === "voz" && (
+        <div className="iguales">
           <section className="vidrio panel pila">
-            <h2>Cómo habla</h2>
-            <Segmento nombre="Tono" valor={c.tono} alCambiar={(tono) => cambiar({ tono })} opciones={[["cercano", "Cercano"], ["formal", "Formal"], ["experto", "Experto"]]} />
-            <div className="globito agente" key={c.tono} style={{ alignSelf: "start", maxWidth: "100%" }}>{FICHA.voz.ejemplo[c.tono]}</div>
+            <Titulo t="Quién atiende" nota="Con este nombre se presenta en el chat, en los correos y por WhatsApp." />
             <Vendedora />
+            <div className="sobre"><h3>Tono</h3><Segmento nombre="Tono" valor={c.tono} alCambiar={(tono) => cambiar({ tono })} opciones={[["cercano", "Cercano"], ["formal", "Formal"], ["experto", "Experto"]]} /></div>
           </section>
-          <section className="vidrio panel pila">
-            <h2>Cuánto decide solo</h2>
-            <Segmento nombre="Autonomía" valor={c.autonomia} alCambiar={(autonomia) => cambiar({ autonomia })} opciones={[["supervisado", "Supervisado"], ["controlado", "Con límites"], ["avanzado", "Avanzado"]]} />
-            <p className="nota">{real && c.autonomia === "avanzado" ? "Con clientes reales, por ahora trabaja con límites: cancelar, cambiar direcciones o devolver dinero siempre lo apruebas tú." : AUTONOMIA[c.autonomia]}</p>
-          </section>
-          <section className="vidrio panel pila">
-            <h2>Sus límites</h2>
-            {slider("descuentoMax", "Descuento máximo", 0, 30, "%")}
-            {slider("margenMinimo", "Margen que siempre debe quedar", 10, 50, "%")}
-            {slider("maxMensajesSemana", "Mensajes de venta por persona a la semana", 0, 5, "")}
-            <div>
-              <h3>Lo que de verdad podría rebajar</h3>
-              <div className="tabla" style={{ marginTop: 8 }}><table><tbody>
-                {rebajables.map(({ p, d }) => <tr key={p.id}><td>{p.nombre}</td><td>{d ? `hasta ${d}%` : "nada"}</td><td>{p.costo === null ? "falta el costo" : `${Math.round(margenTras(p, d))}% de margen`}</td></tr>)}
-              </tbody></table></div>
-              {PRODUCTOS.some((p) => p.costo === null) && <p className="nota" style={{ marginTop: 10 }}>Sin saber cuánto te cuesta un producto, el agente no lo rebaja. El costo se leerá de Shopify al conectarla, si está cargado ahí.</p>}
-            </div>
+          <section className="vidrio panel">
+            <Titulo t="Así suena"><button className="boton" onClick={() => ir("tienda")}>Probar el chat</button></Titulo>
+            <div className="previa"><header><span className="orbe" /><div className="crece"><b>{c.vendedora}</b><small>{TIENDA}</small></div></header>
+              <div className="hoja" style={{ paddingBlock: 24, gap: 10 }}><div className="carta"><p>{saludo(c)}</p></div><div className="globito agente" style={{ justifySelf: "end" }}>{FICHA.ficticia ? "Hola! Quiero algo suave" : "Hola! No sé cuál elegir"}</div><div className="carta" key={c.tono}><p>{FICHA.voz.ejemplo[c.tono]}</p></div></div></div>
           </section>
         </div>
-        <div className="pila" style={{ gap: 20 }}>
-          <Equipo />
+      )}
+      {parte === "limites" && (
+        <div className="iguales">
+          <div className="columna">
+            <section className="vidrio panel">
+              <Titulo t="Cuánto decide solo" nota={real && c.autonomia === "avanzado" ? "Con clientes reales, por ahora trabaja con límites: cancelar, cambiar direcciones o devolver dinero siempre lo apruebas tú." : AUTONOMIA[c.autonomia]} />
+              <Segmento nombre="Autonomía" valor={c.autonomia} alCambiar={(autonomia) => cambiar({ autonomia })} opciones={[["supervisado", "Supervisado"], ["controlado", "Con límites"], ["avanzado", "Avanzado"]]} />
+            </section>
+            <section className="vidrio panel">
+              <Titulo t="Sus límites" nota="Nunca los pasa, aunque se lo pidan." />
+              <div className="pila">
+                {slider("descuentoMax", "Descuento máximo", 0, 30, "%")}
+                {slider("margenMinimo", "Margen que siempre debe quedar", 10, 50, "%")}
+                {slider("maxMensajesSemana", "Mensajes de venta por persona a la semana", 0, 5, "")}
+              </div>
+            </section>
+            <section className="vidrio panel">
+              <Titulo t="Lo que de verdad podría rebajar" nota={PRODUCTOS.some((p) => p.costo === null) ? "Sin saber cuánto te cuesta un producto, no lo rebaja. El costo se leerá de Shopify al conectarla, si está cargado ahí." : undefined} />
+              <div className="tabla"><table><thead><tr><th>Producto</th><th>Descuento</th><th>Margen que queda</th></tr></thead><tbody>
+                {rebajables.map(({ p, d }) => <tr key={p.id}><td>{p.nombre}</td><td>{d ? `hasta ${d}%` : "nada"}</td><td>{p.costo === null ? "falta el costo" : `${Math.round(margenTras(p, d))}%`}</td></tr>)}
+              </tbody></table></div>
+            </section>
+          </div>
           <section className="vidrio panel">
-            <h2>Qué sabe hacer</h2>
-            <ul className="lista" style={{ marginTop: 14 }}>
+            <Titulo t="Qué sabe hacer" nota="Apaga lo que prefieras llevar tú." />
+            <ul className="lista">
               {HABILIDADES.map((h) => (
                 <li key={h.id} className="fila"><div className="crece"><h3>{h.nombre}</h3><small>{h.detalle}</small></div>
                   <Interruptor id={`h-${h.id}`} nombre={h.nombre} activo={c.habilidades[h.id]} alCambiar={(v) => cambiar({ habilidades: { ...c.habilidades, [h.id]: v } })} /></li>
               ))}
             </ul>
           </section>
-          <Informacion />
-          <Argumentos />
-          <section className="vidrio panel">
-            <h2>Lo que le enseñaste</h2>
-            {!saber.length && <p className="nota" style={{ marginTop: 8 }}>Cuando respondas una duda en Conversaciones, puedes dejarla guardada aquí para la próxima vez.</p>}
-            <ul className="lista" style={{ marginTop: 14 }}>
-              {saber.map((s) => <li key={s.id} className="fila"><div className="crece"><h3>{s.pregunta}</h3><small>{s.respuesta}</small></div><button className="boton redondo" aria-label={`Olvidar: ${s.pregunta}`} onClick={() => olvidar(s.id)}><X size={18} /></button></li>)}
-            </ul>
-          </section>
-          <Conexiones />
         </div>
-      </div>
+      )}
+      {parte === "sabe" && (
+        <div className="iguales">
+          <div className="columna">
+            <Informacion />
+            <section className="vidrio panel">
+              <Titulo t="Lo que le enseñaste" nota={saber.length ? undefined : "Cuando respondas una duda en Conversaciones, puedes dejarla guardada aquí para la próxima vez."} />
+              <ul className="lista">
+                {saber.map((s) => <li key={s.id} className="fila"><div className="crece"><h3>{s.pregunta}</h3><small>{s.respuesta}</small></div><button className="boton solo redondo" aria-label={`Olvidar: ${s.pregunta}`} onClick={() => olvidar(s.id)}><X size={18} /></button></li>)}
+              </ul>
+            </section>
+          </div>
+          <Argumentos />
+        </div>
+      )}
+      {parte === "conexiones" && (servidor ? <div className="iguales"><Conexiones /><Equipo /></div> : <Conexiones />)}
     </>
   );
 }
@@ -127,15 +143,14 @@ function Informacion() {
   const puede = !servidor || servidor.datos.yo.rol === "dueno", faltan = informacion.filter((d) => !d.respuesta).length;
   return (
     <section className="vidrio panel" id="informa">
-      <h2>Lo que responde sobre la tienda</h2>
-      <p className="nota" style={{ marginTop: 8 }}>{faltan ? `Faltan ${faltan}. Mientras tanto el agente no inventa: te pregunta.` : "Todo respondido."}</p>
-      <ul className="lista" style={{ marginTop: 14 }}>
+      <Titulo t="Lo que responde sobre la tienda" nota={faltan ? `Faltan ${faltan}. Mientras tanto el agente no inventa: te pregunta.` : "Todo respondido."} />
+      <ul className="lista">
         {[...informacion].sort((a, b) => Number(!!a.respuesta) - Number(!!b.respuesta)).map((d) => (
           <li key={d.tema}>
             <div className="fila"><div className="crece"><h3>{d.nombre}</h3>{edita !== d.tema && <small>{d.respuesta ?? "Sin definir"}</small>}</div>
-              {puede && edita !== d.tema && <button className={`boton ${d.respuesta ? "" : "fuerte"}`} aria-label={`${d.respuesta ? "Cambiar" : "Completar"} ${d.nombre}`} onClick={() => { setEdita(d.tema); setTexto(d.respuesta ?? ""); }}>{d.respuesta ? "Cambiar" : "Completar"}</button>}</div>
+              {puede && edita !== d.tema && <button className={`boton ${d.respuesta ? "solo" : "tenue"}`} aria-label={`${d.respuesta ? "Cambiar" : "Completar"} ${d.nombre}`} onClick={() => { setEdita(d.tema); setTexto(d.respuesta ?? ""); }}>{d.respuesta ? "Cambiar" : "Completar"}</button>}</div>
             {edita === d.tema && (
-              <form style={{ marginTop: 10 }} onSubmit={(e) => { e.preventDefault(); informar(d.tema, texto); setEdita(""); }}>
+              <form style={{ marginTop: 14 }} onSubmit={(e) => { e.preventDefault(); informar(d.tema, texto); setEdita(""); }}>
                 <textarea className="dato" value={texto} onChange={(e) => setTexto(e.target.value)} aria-label={d.nombre} rows={3} maxLength={600} autoFocus placeholder="Escríbelo como se lo dirías a un cliente" />
                 <div className="fila" style={{ marginTop: 10 }}><button className="boton fuerte">Guardar</button><button type="button" className="boton" onClick={() => setEdita("")}>Cancelar</button></div>
               </form>
@@ -153,7 +168,7 @@ function Vendedora() {
   const vale = /^\p{L}[\p{L} ]{0,18}\p{L}$/u.test(nombre.trim());
   return (
     <>
-      <label>Se presenta como<input className="dato" value={nombre} maxLength={20} autoComplete="off" onChange={(e) => setNombre(e.target.value)} onBlur={() => { if (!vale) setNombre(config.vendedora); else if (nombre.trim() !== config.vendedora) cambiar({ vendedora: nombre.trim() }); }} /></label>
+      <label>Nombre<input className="dato" value={nombre} maxLength={20} autoComplete="off" onChange={(e) => setNombre(e.target.value)} onBlur={() => { if (!vale) setNombre(config.vendedora); else if (nombre.trim() !== config.vendedora) cambiar({ vendedora: nombre.trim() }); }} /></label>
       <p className="nota">Dice que es {vale ? nombre.trim() : config.vendedora}, de {TIENDA}. No anda contando que es una inteligencia artificial, pero si se lo preguntan dice la verdad.</p>
     </>
   );
@@ -165,15 +180,14 @@ function Argumentos() {
   const puede = !servidor || servidor.datos.yo.rol === "dueno", nombre = (id?: string) => PRODUCTOS.find((p) => p.id === id)?.nombre;
   return (
     <section className="vidrio panel">
-      <h2>Cómo vende cada producto</h2>
-      <p className="nota" style={{ marginTop: 8 }}>Cuéntale por qué conviene y qué ofrecer junto. Solo promete lo que esté escrito aquí.</p>
-      <ul className="lista" style={{ marginTop: 14 }}>
+      <Titulo t="Cómo vende cada producto" nota="Cuéntale por qué conviene y qué ofrecer junto. Solo promete lo que esté escrito aquí." />
+      <ul className="lista">
         {PRODUCTOS.map((p) => (
           <li key={p.id}>
-            <div className="fila"><div className="crece"><h3>{p.nombre}</h3>{edita !== p.id && <small>{p.vende ?? "Falta contar por qué conviene"}{nombre(p.combina) && `. Combina con ${nombre(p.combina)}`}</small>}</div>
-              {puede && edita !== p.id && <button className={`boton ${p.vende ? "" : "fuerte"}`} aria-label={`${p.vende ? "Cambiar" : "Completar"} ${p.nombre}`} onClick={() => { setEdita(p.id); setTexto(p.vende ?? ""); setCon(p.combina ?? ""); }}>{p.vende ? "Cambiar" : "Completar"}</button>}</div>
+            <div className="fila"><span className="muestra"><Dibujo p={p} /></span><div className="crece"><h3>{p.nombre}</h3>{edita !== p.id && <small>{p.vende ?? "Falta contar por qué conviene"}{nombre(p.combina) && <><br />Combina con {nombre(p.combina)}</>}</small>}</div>
+              {puede && edita !== p.id && <button className={`boton ${p.vende ? "solo" : "tenue"}`} aria-label={`${p.vende ? "Cambiar" : "Completar"} ${p.nombre}`} onClick={() => { setEdita(p.id); setTexto(p.vende ?? ""); setCon(p.combina ?? ""); }}>{p.vende ? "Cambiar" : "Completar"}</button>}</div>
             {edita === p.id && (
-              <form className="pila" style={{ marginTop: 10, gap: 10 }} onSubmit={(e) => { e.preventDefault(); if (texto !== (p.vende ?? "")) informar(`vende:${p.id}`, texto); if (con !== (p.combina ?? "")) informar(`combina:${p.id}`, con); setEdita(""); }}>
+              <form className="pila" style={{ marginTop: 14, gap: 14 }} onSubmit={(e) => { e.preventDefault(); if (texto !== (p.vende ?? "")) informar(`vende:${p.id}`, texto); if (con !== (p.combina ?? "")) informar(`combina:${p.id}`, con); setEdita(""); }}>
                 <textarea className="dato" value={texto} onChange={(e) => setTexto(e.target.value)} aria-label={`Por qué conviene ${p.nombre}`} rows={3} maxLength={600} autoFocus placeholder="Como se lo contarías a una amiga, sin exagerar" />
                 <label>Combina con<select className="dato" value={con} onChange={(e) => setCon(e.target.value)}><option value="">Nada en especial</option>{PRODUCTOS.filter((q) => q.id !== p.id).map((q) => <option key={q.id} value={q.id}>{q.nombre}</option>)}</select></label>
                 <div className="fila"><button className="boton fuerte">Guardar</button><button type="button" className="boton" onClick={() => setEdita("")}>Cancelar</button></div>
