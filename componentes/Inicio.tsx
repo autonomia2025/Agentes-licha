@@ -7,6 +7,7 @@ import { medirImpacto } from "../lib/impacto.ts";
 import { ETAPAS } from "../lib/tienda.ts";
 import { useEstado } from "./estado.tsx";
 import { Decision } from "./Decision.tsx";
+import { Numero, quieto, useAcomodo } from "./movimiento.tsx";
 import { Cara, Titulo } from "./piezas.tsx";
 import { Atrasos, cuando } from "./Recorridos.tsx";
 
@@ -27,7 +28,10 @@ function curva(p: [number, number][]) {
   return p.map(([x, y], i) => { if (!i) return `${x} ${y}`; const [x0, y0] = p[i - 1], h = (x - x0) / 3; return `C${x0 + h} ${y0 + m[i - 1] * h} ${x - h} ${y - m[i] * h} ${x} ${y}`; }).join("");
 }
 
+let dibujado = false; // el gráfico se dibuja la primera vez; volver a Inicio no lo repite
 function Grafico({ x: datos }: { x: Experimento }) {
+  const [dibuja] = useState(() => !dibujado && !quieto());
+  useEffect(() => { const t = setTimeout(() => { dibujado = true; }, 400); return () => clearTimeout(t); }, []);
   const A = datos.agente, B = datos.control, impacto = medir(datos);
   const caja = useRef<HTMLDivElement>(null);
   const [ancho, setAncho] = useState(640);
@@ -46,15 +50,15 @@ function Grafico({ x: datos }: { x: Experimento }) {
     setDia(Math.max(0, Math.min(14, Math.round(((cx - r.left - izq) / (der - izq)) * 14))));
   };
   return (
-    <div className="grafico" ref={caja} onPointerMove={(e) => mover(e.clientX)} onPointerDown={(e) => mover(e.clientX)} onPointerLeave={() => setDia(null)}>
+    <div className={`grafico ${dibuja ? "dibuja" : ""}`} ref={caja} onPointerMove={(e) => mover(e.clientX)} onPointerDown={(e) => mover(e.clientX)} onPointerLeave={() => setDia(null)}>
       <svg role="img" aria-label={`Porcentaje que compró en 14 días: con el agente ${pct(impacto.tasaAgente)}, sin contactar ${pct(impacto.tasaControl)}`}>
         {[0, 0.05, 0.1, 0.15].map((v) => <g key={v}><line x1={izq} x2={der} y1={y(v)} y2={y(v)} stroke="var(--linea)" /><text x={izq - 8} y={y(v) + 4} textAnchor="end">{v * 100}%</text></g>)}
         {[1, 7, 14].map((d) => <text key={d} x={x(d)} y={alto - 6} textAnchor={d === 14 ? "end" : "middle"}>{d === 1 ? "día 1" : d}</text>)}
         <defs><linearGradient id="extra" x1="0" x2="1"><stop offset="0" stopColor="var(--serie-a)" stopOpacity=".04" /><stop offset="1" stopColor="var(--serie-a)" stopOpacity=".22" /></linearGradient></defs>
-        <path d={`M${curva(puntos(A))}L${curva(puntos(B).reverse())}Z`} fill="url(#extra)" />
-        <path d={`M${curva(puntos(B))}`} fill="none" stroke="var(--serie-b)" strokeWidth="2.5" strokeLinecap="round" />
-        <path d={`M${curva(puntos(A))}`} fill="none" stroke="var(--serie-a)" strokeWidth="2.5" strokeLinecap="round" />
-        {dia === null && [A, B].map((g, i) => <circle key={i} cx={x(14)} cy={y(fin(g.dias) / g.personas)} r="4.5" fill={i ? "var(--serie-b)" : "var(--serie-a)"} stroke="light-dark(#fff,#12242e)" strokeWidth="2" />)}
+        <path d={`M${curva(puntos(A))}L${curva(puntos(B).reverse())}Z`} fill="url(#extra)" className="area" />
+        <path className="trazo" pathLength={1} d={`M${curva(puntos(B))}`} fill="none" stroke="var(--serie-b)" strokeWidth="2.5" strokeLinecap="round" />
+        <path className="trazo" pathLength={1} d={`M${curva(puntos(A))}`} fill="none" stroke="var(--serie-a)" strokeWidth="2.5" strokeLinecap="round" />
+        {dia === null && [A, B].map((g, i) => <circle key={i} className="final" cx={x(14)} cy={y(fin(g.dias) / g.personas)} r="4.5" fill={i ? "var(--serie-b)" : "var(--serie-a)"} stroke="light-dark(#fff,#12242e)" strokeWidth="2" />)}
         <text className="directa" x={der} y={y(impacto.tasaAgente) - 14} textAnchor="end">Con el agente {pct(impacto.tasaAgente)}</text>
         <text className="directa" x={der} y={y(impacto.tasaControl) + (ancho < 480 ? 46 : 28)} textAnchor="end">Sin contactar {pct(impacto.tasaControl)}</text>
         {dia !== null && <>
@@ -63,7 +67,7 @@ function Grafico({ x: datos }: { x: Experimento }) {
         </>}
       </svg>
       {dia !== null && (
-        <div className="globo" style={dia > 7 ? { right: ancho - x(dia) + 14 } : { left: x(dia) + 14 }}>
+        <div className="globo" style={{ transform: `translateX(${x(dia)}px) translateX(${dia > 7 ? "calc(-100% - 14px)" : "14px"})` }}>
           <b>Día {dia}</b><br />
           <i className="punto" style={{ background: "var(--serie-a)" }} />Con el agente {pct(A.dias[dia] / A.personas)}<br />
           <i className="punto" style={{ background: "var(--serie-b)" }} />Sin contactar {pct(B.dias[dia] / B.personas)}
@@ -74,12 +78,12 @@ function Grafico({ x: datos }: { x: Experimento }) {
 }
 
 export function Pendientes() {
-  const { esperan, chats, elegirChat, reloj, conexiones } = useEstado();
+  const { esperan, chats, elegirChat, conexiones } = useEstado(), lista = useAcomodo<HTMLUListElement>();
   const cuantos = esperan.solicitudes.length + esperan.chats.length;
   return (
     <section className="vidrio panel">
       <Titulo t={cuantos ? "Te necesita para esto" : "No te necesita ahora"} nota={cuantos ? undefined : conexiones.real && !conexiones.puertas.some((p) => p.encendida && p.id !== "shopify") ? "Cuando algo requiera tu decisión, aparece aquí." : "Todo lo demás lo está resolviendo el agente."}>{!!cuantos && <span className="cuenta">{cuantos}</span>}</Titulo>
-      <ul className="lista">
+      <ul className="lista" ref={lista}>
         {esperan.solicitudes.slice(0, 3).map((s) => <li key={s.id}><Decision s={s} nombre={chats.find((c) => c.id === s.conversacionId)?.nombre} /></li>)}
         {esperan.chats.slice(0, 3).map((c) => (
           <li key={c.id} className="fila"><Cara nombre={c.nombre} canal={c.canal} /><div className="crece"><h3>{c.nombre}</h3><small>{c.motivo ?? "Espera tu respuesta"}</small></div>
@@ -98,10 +102,10 @@ function Cifras({ x }: { x: Experimento }) {
   const vivos = recorridos.filter((r) => ETAPAS.find((e) => e.id === r.etapa)?.antes);
   return (
     <dl className="vidrio cifras">
-      <div><dt>Ganancia extra</dt><dd>{pesos(impacto.beneficio)}</dd><small>Ya descontados los costos</small></div>
-      <div><dt>Terminan su compra</dt><dd>{pct(impacto.tasaAgente)}</dd><small>Sin el agente, {pct(impacto.tasaControl)}</small></div>
+      <div><dt>Ganancia extra</dt><dd><Numero id="ganancia" n={impacto.beneficio} f={pesos} /></dd><small>Ya descontados los costos</small></div>
+      <div><dt>Terminan su compra</dt><dd><Numero id="terminan" n={impacto.tasaAgente} f={pct} /></dd><small>Sin el agente, {pct(impacto.tasaControl)}</small></div>
       <div><dt>Certeza del resultado</dt><dd>{impacto.concluyente ? "Alta" : "Faltan datos"}</dd><small>Comparado con quienes no recibieron nada</small></div>
-      <div><dt>Por recuperar ahora</dt><dd>{pesos(vivos.reduce((s, r) => s + r.total, 0))}</dd><small><button className="enlace" style={{ minHeight: 0 }} onClick={() => ir("acciones", "carritos")}>{vivos.length} compras a medias</button></small></div>
+      <div><dt>Por recuperar ahora</dt><dd><Numero id="recuperar" n={vivos.reduce((s, r) => s + r.total, 0)} f={pesos} /></dd><small><button className="enlace" style={{ minHeight: 0 }} onClick={() => ir("acciones", "carritos")}>{vivos.length} compras a medias</button></small></div>
     </dl>
   );
 }
@@ -162,7 +166,7 @@ function Faltan() {
 }
 
 export function Inicio() {
-  const { actividad, reloj, esperan, conexiones } = useEstado();
+  const { actividad, reloj, esperan, conexiones } = useEstado(), izquierda = useAcomodo<HTMLDivElement>(), derecha = useAcomodo<HTMLDivElement>();
   // Con la tienda real jamás se muestran cifras de ejemplo.
   const mirando = conexiones.real && !conexiones.puertas.some((p) => p.encendida && p.id !== "shopify");
   const x = conexiones.real ? undefined : FICHA.resultados, cuantos = esperan.solicitudes.length + esperan.chats.length;
@@ -177,7 +181,7 @@ export function Inicio() {
       </header>
       {x && <Cifras x={x} />}
       <div className="dos primero-lo-tuyo">
-        <div className="columna">
+        <div className="columna" ref={izquierda}>
           {x ? <Resultados x={x} /> : <PorMedir />}
           <section className="vidrio panel">
             <Titulo t="Lo último que hizo" />
@@ -190,7 +194,7 @@ export function Inicio() {
             </ul>
           </section>
         </div>
-        <div className="columna">
+        <div className="columna" ref={derecha}>
           <Pendientes /><Atrasos />
           <Faltan />
         </div>

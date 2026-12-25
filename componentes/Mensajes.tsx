@@ -1,11 +1,12 @@
 "use client";
 import { useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, BadgeCheck, ChevronRight, ExternalLink, Clock3, Plus, SendHorizontal, SquarePen, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Check, ChevronRight, ExternalLink, Clock3, Plus, SendHorizontal, SquarePen, Trash2, TriangleAlert } from "lucide-react";
 import { FICHA, TIENDA } from "../lib/datos.ts";
 import { caben, decirEspera, flujo, FLUJOS, MAX_PASOS, pasosDe, revisarPlan, SIEMPRE, VARIABLES, VARIABLES_REBAJA, type Flujo } from "../lib/flujos.ts";
 import { plantillasDe, redactar } from "../lib/plantillas.ts";
 import type { Espera, FlujoId, PasoPlan } from "../lib/tipos.ts";
 import { useEstado } from "./estado.tsx";
+import { Guia } from "./movimiento.tsx";
 import { Interruptor, Titulo } from "./piezas.tsx";
 
 // ---------- El tiempo ----------
@@ -122,7 +123,7 @@ function Editor({ f, volver }: { f: Flujo; volver: () => void }) {
         })}
         {l.length < MAX_PASOS && <div className="paso sumar"><span className="numero" aria-hidden><Plus size={16} /></span><button type="button" className="boton" onClick={sumar}>Agregar otro mensaje</button></div>}
         <div className="guardar">
-          <button type="button" className="boton fuerte" disabled={!cambio || !!mal} onClick={() => guardar(l)}>{cambio ? "Guardar" : "Guardado"}</button>
+          <button type="button" className="boton fuerte" disabled={!cambio || !!mal} onClick={() => guardar(l)}>{!cambio && <Check size={16} className="palomita" />}{cambio ? "Guardar" : "Guardado"}</button>
           {cambio ? <button type="button" className="boton" onClick={() => { setL(limpio(guardado)); setSerie((n) => n + 1); }}>Descartar</button> : propio && <button type="button" className="boton" onClick={() => guardar(null)}>Volver al original</button>}
           {mal ? <p className="aviso-mal crece" role="alert">{mal}</p> : alcanzan < l.length && <p className="nota crece">Con tu tope de {config.maxMensajesSemana} {config.maxMensajesSemana === 1 ? "mensaje" : "mensajes"} a la semana, en los primeros días salen {alcanzan} de {l.length}. El resto espera.</p>}
         </div>
@@ -162,7 +163,7 @@ export function Mensajes() {
     <>
       <Aprobacion />
       <div className="taller" data-vista={ver ? "detalle" : "lista"}>
-        <nav className="vidrio flujos" aria-label="Mensajes">
+        <nav className="vidrio flujos" aria-label="Mensajes"><Guia />
           {GRUPOS.map((g) => (
             <div key={g.titulo}>
               <p className="sub" title={g.nota}>{g.titulo}</p>

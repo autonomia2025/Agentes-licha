@@ -11,7 +11,7 @@ function Hoja({ titulo, texto, marca, children }: { titulo: string; texto: strin
     </>
   );
 }
-const Problema = ({ texto }: { texto: string | null }) => <p role="alert" className="problema">{texto}</p>;
+const Problema = ({ texto }: { texto: string | null }) => <p role="alert" className="problema">{texto && <span key={texto}>{texto}</span>}</p>;
 
 export function Entrada({ marca, ingresar }: { marca: Marca; ingresar: (previo: string | null, f: FormData) => Promise<string | null> }) {
   const [error, enviar, espera] = useActionState(ingresar, null);

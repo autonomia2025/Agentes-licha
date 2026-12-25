@@ -116,6 +116,7 @@ Cómo quedó:
 - En "Cómo habla", el dueño escribe con sus palabras cómo quiere que Sofía responda. Eso manda sobre el tono y la manera de vender, pero no sobre los límites, los datos de la tienda ni la verdad si preguntan si es una IA. Falta verlo con la IA real.
 - Cada texto que guarda el dueño se manda solo a aprobar a Meta por Kapso, y su estado se ve junto al mensaje. Mientras tanto se usa el texto original, si ya está aprobado. Los correos no lo necesitan.
 - Diseño: un solo color fuerte para la acción principal, estados en pastillas suaves y la misma escala de espacios en todas las pantallas.
+- Movimiento: un solo sistema para todo (`componentes/movimiento.tsx` y "Movimiento" en `app/globals.css`). Se apaga solo si la persona pidió menos movimiento en su equipo.
 - De salud no aconseja: una duda va al equipo y una reacción pasa a una persona.
 - "Mejoras" parte con lo que conviene corregir en la tienda publicada. Los cambios los hace el dueño en Shopify.
 

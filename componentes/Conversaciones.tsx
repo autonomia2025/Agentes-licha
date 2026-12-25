@@ -6,6 +6,7 @@ import { pesos, producto } from "../lib/datos.ts";
 import { ETAPAS } from "../lib/tienda.ts";
 import { Decision } from "./Decision.tsx";
 import { useEstado } from "./estado.tsx";
+import { Guia, quieto, useAcomodo } from "./movimiento.tsx";
 import { Cara, ConEnlaces, Segmento } from "./piezas.tsx";
 import { cuando } from "./Recorridos.tsx";
 
@@ -17,12 +18,17 @@ export function Conversaciones() {
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const [hilo, setHilo] = useState(!!chatElegido);
   const [texto, setTexto] = useState("");
-  const caja = useRef<HTMLDivElement>(null);
+  const caja = useRef<HTMLDivElement>(null), abierto = useRef(""), lista = useAcomodo<HTMLDivElement>();
   const teNecesita = (c: Conversacion) => esperan.chats.some((x) => x.id === c.id) || esperan.solicitudes.some((s) => s.conversacionId === c.id);
   const visibles = chats.filter((c) => filtro === "todas" || (filtro === "atencion" ? teNecesita(c) : c.estado === "agente"));
   const chat = chats.find((c) => c.id === chatElegido) ?? visibles[0] ?? chats[0];
   const suyas = esperan.solicitudes.filter((s) => s.conversacionId === chat?.id);
-  useEffect(() => { caja.current?.scrollTo(0, caja.current.scrollHeight); }, [chat?.id, chat?.mensajes.length, hilo, suyas.length]);
+  useEffect(() => {
+    // Un mensaje nuevo baja suave; abrir otra conversación muestra el final de una vez.
+    const mismo = abierto.current === `${chat?.id}${hilo}`;
+    abierto.current = `${chat?.id}${hilo}`;
+    caja.current?.scrollTo({ top: caja.current.scrollHeight, behavior: mismo && !quieto() ? "smooth" : "auto" });
+  }, [chat?.id, chat?.mensajes.length, hilo, suyas.length]);
 
   const enviar = () => {
     if (!texto.trim() || !chat) return;
@@ -37,7 +43,8 @@ export function Conversaciones() {
       </header>
       {!chat ? <section className="vidrio panel"><h2>Todavía nadie ha escrito</h2><p className="nota">Las conversaciones aparecerán aquí apenas alguien le escriba al agente.</p></section> : (
         <div className="vidrio bandeja" data-vista={hilo ? "hilo" : "lista"}>
-          <div className="chats">
+          <div className="chats" ref={lista}>
+            <Guia />
             {!visibles.length && <p className="nota">No hay conversaciones aquí.</p>}
             {visibles.map((c) => (
               <button key={c.id} aria-current={c.id === chat.id || undefined} onClick={() => { elegirChat(c.id); setTexto(""); setHilo(true); }}>
@@ -54,7 +61,7 @@ export function Conversaciones() {
               <div className="crece"><h2>{chat.nombre}</h2><small>{CANAL[chat.canal]}</small></div>
               {chat.estado === "persona" && <><button className="boton solo" onClick={() => estadoChat(chat.id, "agente")}>Devolver a {config.vendedora}</button><button className="boton" onClick={() => estadoChat(chat.id, "cerrada")}><Check size={16} />Resuelta</button></>}
             </header>
-            <div className="mensajes" ref={caja}>
+            <div className="mensajes" ref={caja} key={chat.id}>
               {chat.mensajes.map((m, i) => <Fragment key={`${chat.id}${i}`}><div className={`globito ${m.de === "persona" ? "tu" : m.de}`}><ConEnlaces texto={m.texto} />{m.salida && <small style={{ display: "block", marginTop: 4, color: "inherit", fontWeight: 600 }}>{m.salida === "pendiente" ? "Enviando…" : `No se envió. ${m.nota ?? ""}`}</small>}</div>
                 {(chat.mensajes[i + 1]?.de !== m.de || chat.mensajes[i + 1].cuando - m.cuando > 600_000) && <small className={`a-las ${m.de === "cliente" ? "" : "suya"}`}>{m.de === "agente" ? `${config.vendedora}, ` : m.de === "persona" ? "Tú, " : ""}{cuando(m.cuando, reloj).replace("hoy ", "")}</small>}</Fragment>)}
               {chat.estado === "persona" && chat.motivo && <p className="entrega nota"><Hand size={15} />Te la entregó el agente: {chat.motivo.charAt(0).toLowerCase() + chat.motivo.slice(1)}.</p>}
@@ -75,7 +82,7 @@ export function Conversaciones() {
               </footer>
             )}
           </div>
-          <aside className="contexto"><Contexto c={chat} /></aside>
+          <aside className="contexto cambia" key={chat.id}><Contexto c={chat} /></aside>
         </div>
       )}
     </>

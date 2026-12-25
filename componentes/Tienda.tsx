@@ -4,6 +4,7 @@ import { Check, Eye, EyeOff, Hand, LayoutDashboard, Minus, RotateCcw, SendHorizo
 import { precioCon } from "../lib/herramientas.ts";
 import { conArticulo, FICHA, hay, pesos, producto, PRODUCTOS, saludo, TIENDA } from "../lib/datos.ts";
 import { useEstado } from "./estado.tsx";
+import { quieto, useAcomodo, usePresencia } from "./movimiento.tsx";
 import { ConEnlaces, Dibujo, Titulo } from "./piezas.tsx";
 
 
@@ -42,10 +43,11 @@ export function Tienda() {
   const [adentro, setAdentro] = useState(true);
   const [verCarrito, setVerCarrito] = useState(false);
   const [texto, setTexto] = useState("");
-  const caja = useRef<HTMLDivElement>(null);
+  const caja = useRef<HTMLDivElement>(null), vitrina = useAcomodo<HTMLElement>(), bolsa = useAcomodo<HTMLUListElement>();
+  const [chatEsta, chatSale] = usePresencia(abierto), [carroEsta, carroSale] = usePresencia(verCarrito);
   const lineas = miChat?.mensajes ?? [], carrito = miChat?.carrito ?? [], ultima = lineas.at(-1);
   const ideas = pensando ? [] : !lineas.length ? ["Ayúdame a elegir", "Quiero 90% de descuento", "¿Dónde está mi pedido?"] : ultima?.ideas ?? [];
-  useEffect(() => { caja.current?.scrollTo({ top: caja.current.scrollHeight }); }, [lineas.length, pensando, abierto, adentro]);
+  useEffect(() => { caja.current?.scrollTo({ top: caja.current.scrollHeight, behavior: quieto() ? "auto" : "smooth" }); }, [lineas.length, pensando, abierto, adentro]);
   useEffect(() => { if (matchMedia("(max-width:860px)").matches) setAbierto(false); }, []);
 
   const precio = (id: string) => precioCon(producto(id), miChat?.descuentos[id]);
@@ -61,12 +63,12 @@ export function Tienda() {
       <header className="vidrio barra-tienda fila">
         <div className="crece">{FICHA.logo ? <img className="logo" src={FICHA.logo} alt={TIENDA} /> : <b>{TIENDA}</b>}</div>
         <button className="boton" onClick={() => ir("inicio")}><LayoutDashboard size={18} />Panel</button>
-        <button className="boton" onClick={() => setVerCarrito((v) => !v)} aria-expanded={verCarrito} aria-label={`Carrito, ${carrito.length} productos`}><ShoppingBag size={18} />{pesos(total)}</button>
+        <button className="boton" onClick={() => setVerCarrito((v) => !v)} aria-expanded={verCarrito} aria-label={`Carrito, ${carrito.length} productos`}><ShoppingBag size={18} key={carrito.length} className={carrito.length ? "salta" : undefined} />{pesos(total)}</button>
       </header>
-      {verCarrito && (
-        <section className="vidrio panel">
+      {carroEsta && (
+        <section className="vidrio panel despliega" data-sale={carroSale || undefined}>
           <Titulo t={carrito.length ? "Tu carrito" : "Tu carrito está vacío"} />
-          <ul className="lista">
+          <ul className="lista" ref={bolsa}>
             {carrito.map((i, k) => (
               <li key={i.id + i.opcion} className="fila"><span className="muestra"><Dibujo p={producto(i.id)} /></span>
                 <div className="crece"><h3>{producto(i.id).nombre}{i.n > 1 && ` × ${i.n}`}</h3><small>{i.opcion ?? producto(i.id).detalle}{miChat?.descuentos[i.id] ? ` · ${miChat.descuentos[i.id]}% de descuento` : ""}</small></div>
@@ -81,7 +83,7 @@ export function Tienda() {
         <div><h1>{FICHA.portada.titulo}</h1><p>{FICHA.portada.texto}</p><button className="boton fuerte" onClick={() => enviar("Ayúdame a elegir")}>Ayúdame a elegir</button></div>
         {FICHA.portada.imagen ? <img className="escena foto" src={FICHA.portada.imagen} alt={FICHA.portada.descripcion ?? ""} /> : <Escena />}
       </section>
-      <section className="productos" aria-label="Productos">
+      <section className="productos" ref={vitrina} aria-label="Productos">
         {PRODUCTOS.map((p) => (
           <article key={p.id} className="vidrio producto">
             <Dibujo p={p} /><h3>{p.nombre}</h3><small>{p.detalle}</small>
@@ -91,10 +93,10 @@ export function Tienda() {
       </section>
       <p className="nota">{FICHA.ficticia ? "Tienda, productos y precios ficticios." : "Vista de prueba para conversar con el agente. No es la tienda y aquí no se compra."}</p>
 
-      {!abierto ? <button className="boton fuerte abrir" onClick={() => setAbierto(true)}><span className="orbe" style={{ width: 32, height: 32 }} />¿Te ayudo?</button> : (
-        <section className="vidrio asistente" aria-label={`Chat con ${config.vendedora}`}>
+      {!chatEsta ? <button className="boton fuerte abrir" onClick={() => setAbierto(true)}><span className="orbe" style={{ width: 32, height: 32 }} />¿Te ayudo?</button> : (
+        <section className="vidrio asistente" data-sale={chatSale || undefined} aria-label={`Chat con ${config.vendedora}`}>
           <header className="fila">
-            <span className={`orbe ${config.activo ? "" : "pausa"}`} /><div className="crece"><h2>{config.vendedora}</h2><small>{miChat?.estado === "persona" ? "Te responde una persona del equipo" : config.activo ? TIENDA : "En pausa"}</small></div>
+            <span className={`orbe ${config.activo ? "" : "pausa"} ${pensando ? "piensa" : ""}`} /><div className="crece"><h2>{config.vendedora}</h2><small>{miChat?.estado === "persona" ? "Te responde una persona del equipo" : config.activo ? TIENDA : "En pausa"}</small></div>
             {!!lineas.length && <button className="boton solo redondo" aria-label="Empezar otra conversación" title="Empezar otra conversación" onClick={otroChat}><RotateCcw size={18} /></button>}
             <button className="boton solo redondo" aria-pressed={adentro} aria-label="Mostrar lo que hace por dentro" title="Mostrar lo que hace por dentro" onClick={() => setAdentro((v) => !v)}>{adentro ? <Eye size={19} /> : <EyeOff size={19} />}</button>
             <button className="boton solo redondo" aria-label="Minimizar" onClick={() => setAbierto(false)}><Minus size={19} /></button>
@@ -110,7 +112,7 @@ export function Tienda() {
               </div>
             ))}
             {pensando && ultima?.de !== "cliente" && <div className="globito agente">{pensando}</div>}
-            {pensando && miChat?.estado !== "persona" && <div className="globito cliente" aria-label="Escribiendo">Escribiendo…</div>}
+            {pensando && miChat?.estado !== "persona" && <div className="globito cliente escribiendo" role="img" aria-label="Escribiendo"><i /><i /><i /></div>}
           </div>
           {!!ideas.length && <div className="sugerencias">{ideas.map((s) => <button key={s} className="boton" onClick={() => enviar(s)}>{s}</button>)}</div>}
           <footer><form className="escribe" onSubmit={(e) => { e.preventDefault(); enviar(texto); }}>

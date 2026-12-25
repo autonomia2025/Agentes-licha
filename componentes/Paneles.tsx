@@ -212,8 +212,8 @@ function Indicaciones({ borrador, alEscribir, alIr }: { borrador: string | null;
           <textarea ref={caja} className="dato" aria-label={`Instrucciones para ${c.vendedora}`} value={texto} maxLength={LARGO_INDICACIONES} readOnly={!puede} onChange={(e) => alEscribir(e.target.value)}
             placeholder={"Por ejemplo:\nTrata a la gente de tú, con cariño y sin apurarla.\nNunca digas “estimada”.\nSi te dicen que lo van a pensar, respóndeles: “dale, tranqui, acá estoy si te surge algo”."} />
           {puede && <div className="agregar"><small>Agregar</small>{PARTIDAS.map(([n, t]) => <button key={n} type="button" className="chip" onClick={() => sumar(t)}>{n}</button>)}</div>}
-          {avisos.includes("dato") && <p className="aviso"><Info size={17} /><span>Aquí hay datos, como precios, plazos o garantía. {c.vendedora} no los puede prometer desde aquí: los precios salen de tu tienda y lo demás se escribe en <button className="enlace" onClick={() => alIr("sabe")}>Qué sabe</button>.</span></p>}
-          {avisos.includes("identidad") && <p className="aviso"><Info size={17} /><span>{c.vendedora} no anda contando que es una IA, pero si se lo preguntan siempre dice la verdad. Eso no se puede cambiar.</span></p>}
+          {avisos.includes("dato") && <p className="ojo"><Info size={17} /><span>Aquí hay datos, como precios, plazos o garantía. {c.vendedora} no los puede prometer desde aquí: los precios salen de tu tienda y lo demás se escribe en <button className="enlace" onClick={() => alIr("sabe")}>Qué sabe</button>.</span></p>}
+          {avisos.includes("identidad") && <p className="ojo"><Info size={17} /><span>{c.vendedora} no anda contando que es una IA, pero si se lo preguntan siempre dice la verdad. Eso no se puede cambiar.</span></p>}
         </div>
         <ul className="lista">
           <li><h3>Mandan sobre el tono</h3><small>Si chocan con “cercano” o con su manera de vender, ganan tus instrucciones.</small></li>
@@ -222,7 +222,7 @@ function Indicaciones({ borrador, alEscribir, alIr }: { borrador: string | null;
         </ul>
       </div>
       {puede && <div className="guardar">
-        <button className="boton fuerte" disabled={!cambio || guardando} onClick={guardar}>{guardando ? "Guardando" : cambio ? "Guardar" : c.indicaciones ? "Guardado" : "Guardar"}</button>
+        <button className="boton fuerte" disabled={!cambio || guardando} aria-busy={guardando} onClick={guardar}>{!cambio && !!c.indicaciones && <Check size={16} className="palomita" />}{cambio || !c.indicaciones ? "Guardar" : "Guardado"}</button>
         {cambio && <button className="boton" onClick={() => alEscribir(null)}>Descartar</button>}
         <small>{!responde ? "En esta demo el chat usa respuestas de ejemplo. Tus instrucciones se notarán cuando se conecte la IA." : `${texto.length.toLocaleString("es-CL")} de ${LARGO_INDICACIONES.toLocaleString("es-CL")} letras`}</small>
       </div>}

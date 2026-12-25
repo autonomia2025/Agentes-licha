@@ -57,7 +57,7 @@ export function Proveedor({ servidor: inicial, ficha, children }: { servidor?: S
   const [demo, setDemo] = useState<Demo | null>(() => (inicial ? null : demo_.iniciar({ ...CONFIG_INICIAL, ...ficha?.config })));
   const [casoElegido, setCasoElegido] = useState("");
   const [apagados, setApagados] = useState<FlujoId[]>(inicial?.datos.apagados ?? []);
-  const [aviso, setAviso] = useState<{ texto: string; deshacer?: () => void; n: number } | null>(null);
+  const [aviso, setAviso] = useState<{ texto: string; deshacer?: () => void; n: number; sale?: boolean } | null>(null);
 
   useEffect(() => {
     const leer = () => {
@@ -70,7 +70,7 @@ export function Proveedor({ servidor: inicial, ficha, children }: { servidor?: S
   }, []);
   useEffect(() => {
     if (!aviso) return;
-    const t = setTimeout(() => setAviso(null), 6000);
+    const t = setTimeout(() => setAviso((x) => (aviso.sale ? null : x && { ...x, sale: true })), aviso.sale ? 220 : 5800);
     return () => clearTimeout(t);
   }, [aviso]);
 
@@ -221,9 +221,9 @@ export function Proveedor({ servidor: inicial, ficha, children }: { servidor?: S
       {children}
       <div role="status">
         {aviso && (
-          <div className="tostada vidrio fila" key={aviso.n}>
+          <div className="tostada vidrio fila" key={aviso.n} data-sale={aviso.sale || undefined}>
             <span className="crece">{aviso.texto}</span>
-            {aviso.deshacer && <button className="boton" onClick={() => { aviso.deshacer!(); setAviso(null); }}>Deshacer</button>}
+            {aviso.deshacer && <button className="boton" onClick={() => { aviso.deshacer!(); setAviso({ ...aviso, sale: true }); }}>Deshacer</button>}
           </div>
         )}
       </div>

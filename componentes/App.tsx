@@ -8,6 +8,7 @@ import { Inicio } from "./Inicio.tsx";
 import { Acciones } from "./Acciones.tsx";
 import { Agente, Mejoras } from "./Paneles.tsx";
 import { Clientes, Pedidos } from "./Recorridos.tsx";
+import { Guia, useBrillo } from "./movimiento.tsx";
 import { Interruptor } from "./piezas.tsx";
 import { Tienda } from "./Tienda.tsx";
 
@@ -18,6 +19,7 @@ const MENU: [Vista, string, typeof Home][] = [
 const PANTALLA = { inicio: Inicio, conversaciones: Conversaciones, acciones: Acciones, pedidos: Pedidos, clientes: Clientes, mejoras: Mejoras, agente: Agente };
 
 function Marco() {
+  useBrillo();
   const { vista, ir, esperan, config, cambiar, avisar, servidor, vistaTienda, conexiones } = useEstado();
   const salen = conexiones.puertas.some((p) => p.encendida && p.id !== "shopify");
   const cuentas: Partial<Record<Vista, number>> = { conversaciones: new Set([...esperan.chats.map((c) => c.id), ...esperan.solicitudes.map((s) => s.conversacionId)]).size, pedidos: vistaTienda.recorridos.filter((r) => r.alerta && !r.alerta.vista).length };
@@ -28,10 +30,11 @@ function Marco() {
       <aside className="menu vidrio">
         <div className="marca">{FICHA.logo ? <img className="logo" src={FICHA.logo} alt={TIENDA} /> : TIENDA}</div>
         <nav aria-label="Principal">
+          <Guia />
           {MENU.map(([v, t, I]) => (
             <button key={v} className={v === "mejoras" ? "corte" : undefined} aria-current={v === vista ? "page" : undefined} onClick={() => ir(v)}>
               <I size={19} /><span className="texto">{t}</span>
-              {!!cuentas[v] && <span className="cuenta">{cuentas[v]}</span>}
+              {!!cuentas[v] && <span className="cuenta" key={cuentas[v]}>{cuentas[v]}</span>}
             </button>
           ))}
         </nav>
@@ -44,7 +47,7 @@ function Marco() {
           </div>
         </div>
       </aside>
-      <main>
+      <main key={vista}>
         <Pantalla />
         <p className="nota al-pie">{conexiones.problema ? conexiones.problema : conexiones.real ? (salen ? "Conectado a tu tienda." : "Conectado a tu tienda, solo mirando: no envía ni cambia nada.") : servidor ? "En construcción: tienda simulada con personas inventadas. Ningún mensaje sale todavía." : FICHA.ficticia ? "Demostración con una tienda y datos ficticios." : "Demostración: productos y textos reales, personas y pedidos inventados. Ningún mensaje sale."} <button className="enlace" onClick={() => ir("tienda")}>Ver la tienda como comprador</button></p>
       </main>

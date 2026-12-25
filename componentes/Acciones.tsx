@@ -6,6 +6,7 @@ import { evaluar, flujo, pasosDe, type Caso, type Estado } from "../lib/seguimie
 import { useEstado } from "./estado.tsx";
 import { Mensajes } from "./Mensajes.tsx";
 import { Carritos, cuando, SENAL } from "./Recorridos.tsx";
+import { Guia, useAcomodo } from "./movimiento.tsx";
 import { Cara, Dibujo, Segmento, Titulo } from "./piezas.tsx";
 
 const largo = new Intl.DateTimeFormat("es-CL", { timeZone: "America/Santiago", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -14,6 +15,7 @@ type Filtro = "pendientes" | "enviados" | "frenados";
 function EnMarcha() {
   const { casos, reloj, envios, config, apagados, salida, avanzar, editarCaso, enviarCaso, reiniciar, servidor, pedir, casoElegido: id, elegirCaso: setId } = useEstado();
   const estado = (c: Caso) => evaluar(c, reloj, config, { apagados, todos: casos, salida });
+  const lista = useAcomodo<HTMLDivElement>();
   const [ocupado, setOcupado] = useState(false);
   const [filtro, setFiltro] = useState<Filtro>("pendientes");
   const [todo, setTodo] = useState(false);
@@ -39,7 +41,8 @@ function EnMarcha() {
         <section className="vidrio panel">
           <Titulo t="Personas en seguimiento">
             <Segmento nombre="Filtrar" valor={filtro} alCambiar={(v) => { setFiltro(v); setTodo(false); setId(""); }} opciones={[["pendientes", "Por escribir"], ["enviados", "Escritos"], ["frenados", "Frenados"]]} /></Titulo>
-          <div className="casos">
+          <div className="casos" ref={lista}>
+            <Guia />
             {orden.slice(0, todo ? undefined : 10).map((x) => {
               const s = estado(x), [t, color, I] = SENAL[s.tipo];
               return (
@@ -53,7 +56,7 @@ function EnMarcha() {
           </div>
           {!todo && orden.length > 10 && <button className="boton mas" onClick={() => setTodo(true)}>Ver los {orden.length}</button>}
         </section>
-        {!c || !f || !e ? <section className="vidrio panel"><p className="nota">No hay nadie en esta lista.</p></section> : <section className="vidrio panel pila">
+        {!c || !f || !e ? <section className="vidrio panel"><p className="nota">No hay nadie en esta lista.</p></section> : <section className="vidrio panel"><div className="pila cambia" key={c.id}>
           <div className="fila"><Cara nombre={c.persona} canal={c.canal ?? f.canal} /><div className="crece"><h2>{c.persona}</h2><small>{f.nombre} · {(c.canal ?? f.canal) === "correo" ? "Correo" : "WhatsApp"}</small></div></div>
           <p className="caja">{detalle(e)}</p>
           <ol className="linea">{pasosDe(f.id, config).map((p, i) => {
@@ -73,7 +76,7 @@ function EnMarcha() {
               ))}
             </div>
           </div>
-        </section>}
+        </div></section>}
       </div>
     </>
   );

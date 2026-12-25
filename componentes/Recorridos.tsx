@@ -6,6 +6,7 @@ import { pesos, producto } from "../lib/datos.ts";
 import { evaluar, flujo, pasosDe, type Estado } from "../lib/seguimientos.ts";
 import { ETAPAS, type Etapa, type Recorrido } from "../lib/tienda.ts";
 import { useEstado } from "./estado.tsx";
+import { Guia, Numero, useAcomodo } from "./movimiento.tsx";
 import { Cara, Dibujo, Segmento, Titulo } from "./piezas.tsx";
 
 const corto = new Intl.DateTimeFormat("es-CL", { timeZone: "America/Santiago", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -80,7 +81,7 @@ function Detalle({ r }: { r: Recorrido }) {
 
 export function Clientes() {
   const { vistaTienda: { recorridos, anonimos }, reloj } = useEstado();
-  const [etapa, setEtapa] = useState<Etapa>("checkout");
+  const [etapa, setEtapa] = useState<Etapa>("checkout"); const gente = useAcomodo<HTMLDivElement>();
   const [id, setId] = useState("");
   const [buscar, setBuscar] = useState("");
   const [todo, setTodo] = useState(false);
@@ -113,7 +114,8 @@ export function Clientes() {
       <div className="dos">
         <section className="vidrio panel">
           <Titulo t={b ? `Resultados para “${buscar.trim()}”` : nombreEtapa(etapa)} nota={!lista.length && (b ? "Nadie coincide con esa búsqueda." : anon ? "Nadie dejó sus datos todavía." : "No hay nadie en esta etapa.")} />
-          <div className="casos">
+          <div className="casos" ref={gente}>
+            <Guia />
             {lista.slice(0, todo ? undefined : 8).map((x) => (
               <button key={x.id} aria-pressed={x === r} onClick={() => setId(x.id)}>
                 <span className="muestra"><Dibujo p={producto(x.productoId)} /></span>
@@ -125,7 +127,7 @@ export function Clientes() {
           {!todo && lista.length > 8 && <button className="boton mas" onClick={() => setTodo(true)}>Ver los {lista.length}</button>}
           {!b && anon > 0 && <p className="nota mas">{anon === 1 ? "Otra persona llegó hasta aquí sin dejar" : `Otras ${anon} personas llegaron hasta aquí sin dejar`} su correo ni teléfono. No se les puede escribir.</p>}
         </section>
-        {r && <section className="vidrio panel pila" key={r.id}><Detalle r={r} /></section>}
+        {r && <section className="vidrio panel"><div className="pila cambia" key={r.id}><Detalle r={r} /></div></section>}
       </div>
     </>
   );
@@ -133,6 +135,7 @@ export function Clientes() {
 
 type Grupo = "problemas" | "curso" | "terminados";
 export function Pedidos() {
+  const filas = useAcomodo<HTMLUListElement>();
   const { vistaTienda: { recorridos }, tomarAlerta, reloj } = useEstado();
   const pedidos = recorridos.filter((r) => r.numero);
   const grupos: Record<Grupo, Recorrido[]> = {
@@ -153,7 +156,7 @@ export function Pedidos() {
       </header>
       <section className="vidrio panel">
         {!grupos[g].length && <p>{g === "problemas" ? "Ningún atraso por ahora." : "No hay pedidos aquí."}</p>}
-        <ul className="lista">
+        <ul className="lista" ref={filas}>
           {grupos[g].slice(0, todo ? undefined : 12).map((r) => {
             const I = r.etapa === "entregado" ? PackageCheck : r.etapa === "cancelado" ? Undo2 : r.etapa === "preparando" || r.etapa === "por_pagar" ? Clock : Truck;
             return (
@@ -196,9 +199,9 @@ export function Carritos() {
   return (
     <>
       <dl className="vidrio cifras tres" style={{ ["--n" as string]: 3 }}>
-        <div><dt>Por recuperar</dt><dd>{pesos(total)}</dd><small>En los últimos 7 días</small></div>
-        <div><dt>Se les puede escribir</dt><dd>{filas.length}</dd><small>Dejaron correo o teléfono</small></div>
-        <div><dt>Sin contacto</dt><dd>{sin}</dd><small>Se fueron antes de dejar sus datos</small></div>
+        <div><dt>Por recuperar</dt><dd><Numero id="carritos" n={total} f={pesos} /></dd><small>En los últimos 7 días</small></div>
+        <div><dt>Se les puede escribir</dt><dd><Numero id="escribibles" n={filas.length} f={(n) => String(Math.round(n))} /></dd><small>Dejaron correo o teléfono</small></div>
+        <div><dt>Sin contacto</dt><dd><Numero id="sin-contacto" n={sin} f={(n) => String(Math.round(n))} /></dd><small>Se fueron antes de dejar sus datos</small></div>
       </dl>
       <section className="vidrio panel">
         <Titulo t="Compras a medias" nota="Qué dejó cada persona y cuándo le escribe el agente."><button className="boton" onClick={() => ir("acciones", "flujos")}>Cambiar tiempos</button></Titulo>

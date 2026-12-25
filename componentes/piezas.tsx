@@ -1,6 +1,7 @@
 "use client";
 import { useId, type ReactNode } from "react";
 import { Globe, Mail, MessageCircle } from "lucide-react";
+import { Guia } from "./movimiento.tsx";
 import type { Producto } from "../lib/tipos.ts";
 
 const TONOS = ["#bfe3f5", "#ffd3bd", "#d3f2e6", "#ffe6b3", "#d5dff5"];
@@ -23,7 +24,7 @@ export function Interruptor({ id, activo, alCambiar, nombre }: { id: string; act
 export function Segmento<T extends string>({ valor, opciones, alCambiar, nombre }: { valor: T; opciones: [T, string][]; alCambiar: (v: T) => void; nombre: string }) {
   return (
     <div className="segmento" role="group" aria-label={nombre}>
-      {opciones.map(([v, t]) => <button key={v} aria-pressed={v === valor} onClick={() => alCambiar(v)}>{t}</button>)}
+      <Guia />{opciones.map(([v, t]) => <button key={v} aria-pressed={v === valor} onClick={() => alCambiar(v)}>{t}</button>)}
     </div>
   );
 }
